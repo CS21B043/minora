@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds OpenTabs.exe on macOS, Linux or Windows (MSYS2).
+# Builds Minora.exe on macOS, Linux or Windows (MSYS2).
 # Needs: nasm, and the mingw-w64 binutils (windres + ld) and its Win32 import
 # libraries. No C compiler or C runtime is involved: gcc below is only used
 # as a convenient front end to the linker.
@@ -16,12 +16,13 @@ else
 fi
 
 mkdir -p build
-nasm -f win64 -o build/opentabs.obj opentabs.asm
-"${P}windres" -I . -I ../assets -O coff -i opentabs.rc -o build/resources.o
+nasm -f win64 -o build/minora.obj minora.asm
+"${P}windres" -I . -I ../assets -O coff -i minora.rc -o build/resources.o
 "${P}gcc" -nostdlib -nostartfiles -s \
   -Wl,--entry,start -Wl,--subsystem,windows \
   -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va \
-  -o OpenTabs.exe build/opentabs.obj build/resources.o \
-  -lkernel32 -luser32 -lgdi32 -lshell32 -lcomdlg32 -lcomctl32 -lole32
+  -o Minora.exe build/minora.obj build/resources.o \
+  -lkernel32 -luser32 -lgdi32 -lshell32 -lshlwapi -ladvapi32 -lole32 \
+  -ldwmapi -lgdiplus
 
-ls -l OpenTabs.exe
+ls -l Minora.exe

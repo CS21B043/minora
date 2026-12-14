@@ -399,7 +399,6 @@ Lm_gui:
 
   // --- styles, clock titles, browsers, saved moments
   bl    _build_styles
-  bl    _build_time_titles
   bl    _scan_browsers
   bl    _load_state
   bl    _cleanup_old
@@ -1167,14 +1166,25 @@ _host:
   EPILOGUE
 
 // _time_title(x0 = minutes after midnight) -> "9:00 AM" in the user's format
+// (the titles are made the first time one is needed: date formatting
+// loads a lot of locale data, and many people never use a daily time)
 .p2align 2
 _time_title:
+  stp   x29, x30, [sp, #-32]!
+  mov   x29, sp
+  str   x19, [sp, #16]
   mov   x9, #30
-  udiv  x0, x0, x9
-  cmp   x0, #48
-  csel  x0, x0, xzr, lo
+  udiv  x19, x0, x9
+  cmp   x19, #48
+  csel  x19, x19, xzr, lo
+  LDG   x9, g_time_titles
+  cbnz  x9, 1f
+  bl    _build_time_titles
+1:
   ADR   x9, g_time_titles
-  ldr   x0, [x9, x0, lsl #3]
+  ldr   x0, [x9, x19, lsl #3]
+  ldr   x19, [sp, #16]
+  ldp   x29, x30, [sp], #32
   ret
 
 // _when_label(x0 = moment) -> short text for the card: "Daily, 8:00 AM"
@@ -1464,6 +1474,7 @@ _build_time_titles:
   mov   x3, #0                              // no date
   mov   x4, #1                              // short time
   SEND  localizedStringFromDate
+  SEND  retain                              // kept for the app's lifetime
   str   x0, [x20, x21, lsl #3]
   add   x21, x21, #1
   cmp   x21, #48
@@ -1794,60 +1805,125 @@ _textc:
   bl    _text
   LEAVE
 
-// _symbol(x0 = SF Symbol name, x1 = colour, d0-d3 = box, d4 = point size):
-// draws the symbol centred in the box, in that colour
+// _symbol(x0 = icon, x1 = colour, d0-d3 = box, d4 = size): one of our own
+// vector icons, drawn on a 24-unit grid scaled to 1.3 x size and centred in
+// the box. An icon is a list of drawing steps (see icon macros below).
 .p2align 2
 _symbol:
   ENTER
   mov   x19, x0
   mov   x20, x1
-  fmov  d8, d0
-  fmov  d9, d1
-  fmov  d10, d2
-  fmov  d11, d3
-  fmov  d12, d4
-  ldp   d0, d1, [x20]
-  ldp   d2, d3, [x20, #16]
-  LDCLS x0, NSColor
-  SEND  colorWithSRGBRed
-  mov   x2, x0
-  LDCLS x0, NSArray
-  SEND  arrayWithObject
-  mov   x2, x0
-  LDCLS x0, NSImageSymbolConfiguration
-  SEND  configurationWithPaletteColors
-  mov   x21, x0
-  LDCLS x0, NSImageSymbolConfiguration
-  fmov  d0, d12
-  FD    d1, W_SEMIBOLD
-  SEND  configurationWithPointSize
-  mov   x2, x21
-  SEND  configurationByApplyingConfiguration
-  mov   x21, x0
-  LDCLS x0, NSImage
-  mov   x2, x19
-  mov   x3, #0
-  SEND  imageWithSystemSymbolName
-  cbz   x0, 9f
-  mov   x2, x21
-  SEND  imageWithSymbolConfiguration
-  cbz   x0, 9f
-  mov   x19, x0
-  SEND  size                                // d0 = width, d1 = height
+  FD    d5, K_ICON
+  fmul  d8, d4, d5                          // d8 = side
   fmov  d5, #0.5
-  fsub  d4, d10, d0
-  fmul  d4, d4, d5
-  fadd  d4, d8, d4
-  fsub  d6, d11, d1
-  fmul  d6, d6, d5
-  fadd  d6, d9, d6
-  fmov  d2, d0
-  fmov  d3, d1
-  fmov  d0, d4
-  fmov  d1, d6
-  mov   x0, x19
-  SEND  drawInRect
-9:
+  fsub  d6, d2, d8
+  fmadd d10, d6, d5, d0                     // x
+  fsub  d6, d3, d8
+  fmadd d11, d6, d5, d1                     // y
+  FI    d6, 24
+  fdiv  d9, d8, d6                          // scale
+  bl    _gsave
+  LDG   x21, g_cg
+  mov   x0, x21
+  fmov  d0, d10
+  fmov  d1, d11
+  bl    _CGContextTranslateCTM
+  mov   x0, x21
+  fmov  d0, d9
+  fmov  d1, d9
+  bl    _CGContextScaleCTM
+  mov   x0, x21
+  mov   w1, #1                              // round caps and joins
+  bl    _CGContextSetLineCap
+  mov   x0, x21
+  mov   w1, #1
+  bl    _CGContextSetLineJoin
+  mov   x22, x20
+Lsy_colour:
+  mov   x0, x22
+  bl    _setfill
+  mov   x0, x22
+  bl    _setstroke
+Lsy_next:
+  ldr   x9, [x19], #8
+  cbz   x9, Lsy_done
+  mov   x0, x21
+  cmp   x9, #1
+  b.ne  1f
+  ldp   d0, d1, [x19], #16
+  bl    _CGContextMoveToPoint
+  b     Lsy_next
+1:
+  cmp   x9, #2
+  b.ne  2f
+  ldp   d0, d1, [x19], #16
+  bl    _CGContextAddLineToPoint
+  b     Lsy_next
+2:
+  cmp   x9, #3
+  b.ne  3f
+  ldp   d0, d1, [x19], #16
+  ldp   d2, d3, [x19], #16
+  ldp   d4, d5, [x19], #16
+  bl    _CGContextAddCurveToPoint
+  b     Lsy_next
+3:
+  cmp   x9, #4
+  b.ne  4f
+  bl    _CGContextClosePath
+  b     Lsy_next
+4:
+  cmp   x9, #5
+  b.ne  5f
+  ldp   d0, d1, [x19], #16                  // centre
+  ldp   d2, d3, [x19], #16                  // radius, from (radians)
+  ldr   d4, [x19], #8                       // to
+  mov   w1, #0
+  bl    _CGContextAddArc
+  b     Lsy_next
+5:
+  cmp   x9, #6
+  b.ne  6f
+  ldp   d0, d1, [x19], #16
+  ldp   d2, d3, [x19], #16
+  bl    _CGContextAddEllipseInRect
+  b     Lsy_next
+6:
+  cmp   x9, #7
+  b.ne  7f
+  bl    _CGContextFillPath
+  b     Lsy_next
+7:
+  cmp   x9, #8
+  b.ne  8f
+  ldr   d0, [x19], #8
+  bl    _CGContextSetLineWidth
+  mov   x0, x21
+  bl    _CGContextStrokePath
+  b     Lsy_next
+8:
+  cmp   x9, #9
+  b.ne  9f
+  ldp   d0, d1, [x19], #16
+  ldp   d2, d3, [x19], #16
+  ldr   d4, [x19], #8
+  fmov  d5, d4
+  mov   x0, #0
+  bl    _CGPathCreateWithRoundedRect
+  mov   x23, x0
+  mov   x0, x21
+  mov   x1, x23
+  bl    _CGContextAddPath
+  mov   x0, x23
+  bl    _CGPathRelease
+  b     Lsy_next
+9:                                          // 10: the second colour
+  LDG   x22, g_sym2
+  cbnz  x22, Lsy_colour
+  mov   x22, x20
+  b     Lsy_colour
+Lsy_done:
+  bl    _grestore
   LEAVE
 
 // _hit(d0-d3 = rect, x0 = action, x1 = argument): remember a clickable area
@@ -2808,6 +2884,10 @@ _draw_toast:
   cmp   x9, #0
   csel  x0, x10, x0, ne
   csel  x1, x11, x1, ne
+  ADR   x12, C_ink
+  ADR   x13, C_err
+  csel  x12, x13, x12, ne
+  STG   x12, g_sym2, x13
   OFF   d0, d9, 14
   FI    d1, 404
   FI    d2, 16
@@ -3627,6 +3707,213 @@ scenes:                                     // sky, sun/moon, hills, sun x, y
   .double 0.290, 0.298, 0.525, 1,  0.118, 0.129, 0.282, 1
   .double 176, 20
 
+
+// ---------------------------------------------------------------------------
+// Icons: drawing steps on a 24 x 24 grid, y down
+// ---------------------------------------------------------------------------
+.macro I_M x, y
+  .quad 1
+  .double \x, \y
+.endm
+.macro I_L x, y
+  .quad 2
+  .double \x, \y
+.endm
+.macro I_C x1, y1, x2, y2, x, y
+  .quad 3
+  .double \x1, \y1, \x2, \y2, \x, \y
+.endm
+.macro I_Z
+  .quad 4
+.endm
+.macro I_ARC cx, cy, r, a0, a1
+  .quad 5
+  .double \cx, \cy, \r, \a0, \a1
+.endm
+.macro I_OVAL x, y, w, h
+  .quad 6
+  .double \x, \y, \w, \h
+.endm
+.macro I_FILL
+  .quad 7
+.endm
+.macro I_STROKE w
+  .quad 8
+  .double \w
+.endm
+.macro I_RR x, y, w, h, r
+  .quad 9
+  .double \x, \y, \w, \h, \r
+.endm
+.macro I_C2
+  .quad 10
+.endm
+.macro I_END
+  .quad 0
+.endm
+
+.section __TEXT,__const
+.p2align 3
+K_ICON: .double 1.3
+s_sym_sparkles:                             // the Minora sparkle
+  I_M 10, 5
+  I_C 10.8, 10.5, 12.5, 12.2, 18, 13
+  I_C 12.5, 13.8, 10.8, 15.5, 10, 21
+  I_C 9.2, 15.5, 7.5, 13.8, 2, 13
+  I_C 7.5, 12.2, 9.2, 10.5, 10, 5
+  I_Z
+  I_M 18.5, 1.5
+  I_C 18.9, 4.3, 19.7, 5.1, 22.5, 5.5
+  I_C 19.7, 5.9, 18.9, 6.7, 18.5, 9.5
+  I_C 18.1, 6.7, 17.3, 5.9, 14.5, 5.5
+  I_C 17.3, 5.1, 18.1, 4.3, 18.5, 1.5
+  I_Z
+  I_FILL
+  I_END
+s_sym_play:
+  I_M 7, 4.2
+  I_L 20.5, 12
+  I_L 7, 19.8
+  I_Z
+  I_FILL
+  I_END
+s_sym_pencil:
+  I_M 15.5, 4.5
+  I_L 19.5, 8.5
+  I_L 8.5, 19.5
+  I_L 4, 20
+  I_L 4.5, 15.5
+  I_Z
+  I_STROKE 2
+  I_M 13, 7
+  I_L 17, 11
+  I_STROKE 2
+  I_END
+s_sym_clock:
+  I_OVAL 3, 3, 18, 18
+  I_STROKE 2
+  I_M 12, 7
+  I_L 12, 12
+  I_L 15.5, 14.5
+  I_STROKE 2
+  I_END
+s_sym_back:
+  I_M 15, 4.5
+  I_L 7.5, 12
+  I_L 15, 19.5
+  I_STROKE 2.6
+  I_END
+s_sym_fwd:
+  I_M 9, 4.5
+  I_L 16.5, 12
+  I_L 9, 19.5
+  I_STROKE 2.6
+  I_END
+s_sym_x:
+  I_M 6, 6
+  I_L 18, 18
+  I_M 18, 6
+  I_L 6, 18
+  I_STROKE 2.4
+  I_END
+s_sym_tabs:                                 // two windows, one behind
+  I_RR 8, 8, 13, 13, 3
+  I_STROKE 1.9
+  I_M 5.5, 16
+  I_L 5, 16
+  I_C 3.9, 16, 3, 15.1, 3, 14
+  I_L 3, 5
+  I_C 3, 3.9, 3.9, 3, 5, 3
+  I_L 14, 3
+  I_C 15.1, 3, 16, 3.9, 16, 5
+  I_L 16, 5.5
+  I_STROKE 1.9
+  I_END
+s_sym_window:
+  I_RR 2.5, 4, 19, 16, 3
+  I_STROKE 1.9
+  I_M 2.5, 9
+  I_L 21.5, 9
+  I_STROKE 1.9
+  I_OVAL 4.8, 5.6, 1.9, 1.9
+  I_OVAL 7.6, 5.6, 1.9, 1.9
+  I_FILL
+  I_END
+s_sym_private:                              // glasses
+  I_OVAL 2, 10, 8, 8
+  I_OVAL 14, 10, 8, 8
+  I_STROKE 1.9
+  I_M 10, 13.2
+  I_C 11, 12.2, 13, 12.2, 14, 13.2
+  I_M 2.4, 12.5
+  I_L 4.5, 7
+  I_M 21.6, 12.5
+  I_L 19.5, 7
+  I_STROKE 1.9
+  I_END
+s_sym_tap:                                  // a tap, with its ripple
+  I_OVAL 8.5, 8.5, 7, 7
+  I_FILL
+  I_OVAL 4, 4, 16, 16
+  I_STROKE 1.8
+  I_END
+s_sym_power:
+  I_ARC 12, 13, 7.5, -1.05, 4.19
+  I_STROKE 2.2
+  I_M 12, 3
+  I_L 12, 11
+  I_STROKE 2.2
+  I_END
+s_sym_sun:
+  I_OVAL 7.5, 7.5, 9, 9
+  I_FILL
+  I_M 19, 12
+  I_L 21.5, 12
+  I_M 17, 17
+  I_L 18.7, 18.7
+  I_M 12, 19
+  I_L 12, 21.5
+  I_M 7, 17
+  I_L 5.3, 18.7
+  I_M 5, 12
+  I_L 2.5, 12
+  I_M 7, 7
+  I_L 5.3, 5.3
+  I_M 12, 5
+  I_L 12, 2.5
+  I_M 17, 7
+  I_L 18.7, 5.3
+  I_STROKE 2
+  I_END
+s_sym_repeat:                               // a circle going clockwise
+  I_ARC 12, 13, 7.5, -1.2, 3.7
+  I_STROKE 2.2
+  I_M 8.6, 5.3
+  I_L 3.6, 6.4
+  I_L 8.3, 10.6
+  I_Z
+  I_FILL
+  I_END
+s_sym_ok:
+  I_OVAL 2, 2, 20, 20
+  I_FILL
+  I_C2
+  I_M 7, 12.5
+  I_L 10.5, 16
+  I_L 17, 8.5
+  I_STROKE 2.4
+  I_END
+s_sym_err:
+  I_OVAL 2, 2, 20, 20
+  I_FILL
+  I_C2
+  I_M 12, 6.5
+  I_L 12, 13
+  I_STROKE 2.6
+  I_OVAL 10.6, 15.6, 2.8, 2.8
+  I_FILL
+  I_END
+
 .zerofill __DATA,__bss,g_view,8,3
 .zerofill __DATA,__bss,g_win,8,3
 .zerofill __DATA,__bss,g_cg,8,3
@@ -3640,6 +3927,7 @@ scenes:                                     // sky, sun/moon, hills, sun x, y
 .zerofill __DATA,__bss,g_screen,8,3
 .zerofill __DATA,__bss,g_edit,8,3
 .zerofill __DATA,__bss,g_sched_moment,8,3
+.zerofill __DATA,__bss,g_sym2,8,3
 .zerofill __DATA,__bss,g_toast,8,3
 .zerofill __DATA,__bss,g_toast_err,8,3
 .zerofill __DATA,__bss,g_fname,8,3
@@ -3707,23 +3995,6 @@ NSSTR s_o_15,         "Every 15 minutes"
 NSSTR s_o_30,         "Every 30 minutes"
 NSSTR s_o_60,         "Every hour"
 NSSTR s_fmt_browser,  "Your moments will open in %@."
-
-NSSTR s_sym_sparkles, "sparkles"
-NSSTR s_sym_pencil,   "pencil"
-NSSTR s_sym_play,     "play.fill"
-NSSTR s_sym_clock,    "clock"
-NSSTR s_sym_back,     "chevron.left"
-NSSTR s_sym_fwd,      "chevron.right"
-NSSTR s_sym_x,        "xmark"
-NSSTR s_sym_tabs,     "square.on.square"
-NSSTR s_sym_window,   "macwindow"
-NSSTR s_sym_private,  "eyeglasses"
-NSSTR s_sym_tap,      "hand.tap.fill"
-NSSTR s_sym_power,    "power"
-NSSTR s_sym_sun,      "sun.max.fill"
-NSSTR s_sym_repeat,   "arrow.clockwise"
-NSSTR s_sym_ok,       "checkmark.circle.fill"
-NSSTR s_sym_err,      "exclamationmark.circle.fill"
 
 NSSTR s_empty,        ""
 NSSTR s_q,            "?"
@@ -3836,12 +4107,9 @@ CLS NSFont
 CLS NSColor
 CLS NSColorSpace
 CLS NSCursor
-CLS NSImage
-CLS NSImageSymbolConfiguration
 CLS NSGraphicsContext
 CLS NSUserDefaults
 CLS NSCharacterSet
-CLS NSArray
 CLS NSMutableArray
 CLS NSMutableDictionary
 CLS NSDictionary
@@ -3903,14 +4171,7 @@ SEL addCursorRect,         "addCursorRect:cursor:"
 SEL drawAtPoint,           "drawAtPoint:withAttributes:"
 SEL sizeWithAttributes,    "sizeWithAttributes:"
 SEL drawInRect,            "drawInRect:"
-SEL size,                  "size"
-SEL imageWithSystemSymbolName, "imageWithSystemSymbolName:accessibilityDescription:"
-SEL configurationWithPaletteColors, "configurationWithPaletteColors:"
-SEL configurationWithPointSize, "configurationWithPointSize:weight:"
-SEL configurationByApplyingConfiguration, "configurationByApplyingConfiguration:"
-SEL imageWithSymbolConfiguration, "imageWithSymbolConfiguration:"
 SEL colorWithSRGBRed,      "colorWithSRGBRed:green:blue:alpha:"
-SEL arrayWithObject,       "arrayWithObject:"
 SEL systemFontOfSize_weight, "systemFontOfSize:weight:"
 SEL fontDescriptor,        "fontDescriptor"
 SEL fontDescriptorWithDesign, "fontDescriptorWithDesign:"
@@ -3933,6 +4194,7 @@ SEL count,                 "count"
 SEL mutableCopy,           "mutableCopy"
 SEL copy,                  "copy"
 SEL release,               "release"
+SEL retain,                "retain"
 SEL autorelease,           "autorelease"
 SEL addObject,             "addObject:"
 SEL removeObjectAtIndex,   "removeObjectAtIndex:"

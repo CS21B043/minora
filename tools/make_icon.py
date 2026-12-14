@@ -1,15 +1,32 @@
 #!/usr/bin/env python3
-"""Draws assets/opentabs.ico (Windows) and, on a Mac, assets/OpenTabs.icns:
-a blue rounded square holding a browser window with three tabs. Standard library only; run it again after changing the design."""
+"""Draws assets/minora.ico (Windows) and, on a Mac, assets/Minora.icns:
+a dusk sky over hills, a rising sun and a firefly sparkle (Minora). Standard library only; run it again after changing the design."""
+import math
 import struct
 import zlib
 from pathlib import Path
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 256]
 SS = 4  # supersampling per axis
+INSET = 0.0  # transparent margin (the Mac icon grid wants ~9%)
 
-BLUE = (37, 99, 235)
-WHITE = (255, 255, 255)
+# Minora's dusk: the same colours as the app's evening sky
+SKY = [(0.0, (30, 38, 80)), (0.55, (109, 79, 156)), (1.0, (242, 157, 90))]
+SUN = (255, 210, 122)
+HILL_BACK = (74, 76, 134)
+HILL_FRONT = (44, 49, 102)
+SPARK = (255, 243, 200)
+
+
+def mix(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+
+def sky(y):
+    for (t0, c0), (t1, c1) in zip(SKY, SKY[1:]):
+        if y <= t1:
+            return mix(c0, c1, (y - t0) / (t1 - t0))
+    return SKY[-1][1]
 
 
 def in_rrect(x, y, x0, y0, x1, y1, r):
@@ -20,46 +37,59 @@ def in_rrect(x, y, x0, y0, x1, y1, r):
     return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
 
-# (shape, colour, opacity) painted in order over a transparent canvas;
-# coordinates are fractions of the icon size
-LAYERS = [
-    ((0.04, 0.04, 0.96, 0.96, 0.22), BLUE, 1.0),       # background
-    ((0.62, 0.26, 0.80, 0.37, 0.04), WHITE, 0.45),     # inactive tab
-    ((0.41, 0.26, 0.59, 0.37, 0.04), WHITE, 0.65),     # inactive tab
-    ((0.17, 0.26, 0.38, 0.48, 0.04), WHITE, 1.0),      # active tab
-    ((0.17, 0.40, 0.83, 0.79, 0.06), WHITE, 1.0),      # window body
-    ((0.25, 0.52, 0.75, 0.57, 0.025), BLUE, 0.9),      # address bar
-    ((0.25, 0.63, 0.58, 0.67, 0.02), BLUE, 0.35),      # text lines
-    ((0.25, 0.71, 0.66, 0.75, 0.02), BLUE, 0.35),
-]
+def star(x, y, cx, cy, r):
+    """a four-pointed sparkle: |dx|^p + |dy|^p <= r^p with p < 1"""
+    dx, dy = abs(x - cx) / r, abs(y - cy) / r
+    return dx ** 0.55 + dy ** 0.55 <= 1.0
+
+
+def shade(x, y):
+    """colour and coverage of the icon at (x, y), both 0..1, y down"""
+    if not in_rrect(x, y, 0.04, 0.04, 0.96, 0.96, 0.21):
+        return None
+    c = sky(y)
+    # glow around the sun, the sun, then the hills in front of it
+    d = math.hypot(x - 0.70, y - 0.74)
+    c = mix(c, SUN, 0.45 * math.exp(-((d / 0.26) ** 2)))
+    if d <= 0.15:
+        c = SUN
+    if y >= 0.72 + 0.035 * math.sin(2 * math.pi * (x * 1.1 + 0.15)):
+        c = HILL_BACK
+    if y >= 0.82 + 0.03 * math.sin(2 * math.pi * (x * 0.9 + 0.55)):
+        c = HILL_FRONT
+    # the firefly: a soft glow, a sparkle, and two small friends
+    g = math.hypot(x - 0.37, y - 0.38)
+    c = mix(c, SPARK, 0.55 * math.exp(-((g / 0.17) ** 2)))
+    if star(x, y, 0.37, 0.38, 0.22):
+        c = SPARK
+    for fx, fy, fr in ((0.66, 0.24, 0.035), (0.56, 0.50, 0.024)):
+        e = math.hypot(x - fx, y - fy)
+        c = mix(c, SPARK, 0.5 * math.exp(-((e / (fr * 2.2)) ** 2)))
+        if e <= fr:
+            c = SPARK
+    return c
 
 
 def render(n):
     rows = []
+    scale = 1 - 2 * INSET
     for py in range(n):
         row = bytearray([0])  # PNG filter type: none
         for px in range(n):
-            acc = [0.0, 0.0, 0.0, 0.0]  # premultiplied RGBA
+            r = g = b = a = 0.0
             for sy in range(SS):
                 for sx in range(SS):
-                    x = (px + (sx + 0.5) / SS) / n
-                    y = (py + (sy + 0.5) / SS) / n
-                    r = g = b = a = 0.0
-                    for (x0, y0, x1, y1, rad), col, op in LAYERS:
-                        if in_rrect(x, y, x0, y0, x1, y1, rad):
-                            r = r * (1 - op) + col[0] * op
-                            g = g * (1 - op) + col[1] * op
-                            b = b * (1 - op) + col[2] * op
-                            a = a * (1 - op) + op
-                    acc[0] += r
-                    acc[1] += g
-                    acc[2] += b
-                    acc[3] += a
-            k = SS * SS
-            a = acc[3] / k
-            if a > 0:
-                row += bytes([round(acc[0] / k / a), round(acc[1] / k / a),
-                              round(acc[2] / k / a), round(a * 255)])
+                    x = ((px + (sx + 0.5) / SS) / n - INSET) / scale
+                    y = ((py + (sy + 0.5) / SS) / n - INSET) / scale
+                    c = shade(x, y)
+                    if c:
+                        r += c[0]
+                        g += c[1]
+                        b += c[2]
+                        a += 1
+            if a:
+                row += bytes([round(r / a), round(g / a), round(b / a),
+                              round(a / (SS * SS) * 255)])
             else:
                 row += bytes(4)
         rows.append(bytes(row))
@@ -79,18 +109,12 @@ def mac_icns(dest):
     """macOS icon: same artwork inset to Apple's icon grid, packed with
     iconutil (render once at 1024 px, let sips downscale)."""
     import subprocess, tempfile
-    global LAYERS
-    inset = 0.09  # Big Sur+ icons leave ~9% transparent margin
-    flat = LAYERS
-    LAYERS = [((inset + x0 * (1 - 2 * inset), inset + y0 * (1 - 2 * inset),
-                inset + x1 * (1 - 2 * inset), inset + y1 * (1 - 2 * inset),
-                r * (1 - 2 * inset)), c, o) for (x0, y0, x1, y1, r), c, o in flat]
-    global SS
-    SS = 2
+    global INSET, SS
+    INSET, SS = 0.09, 2  # Big Sur+ icons leave ~9% transparent margin
     with tempfile.TemporaryDirectory() as tmp:
         big = Path(tmp) / "1024.png"
         big.write_bytes(png(1024))
-        iconset = Path(tmp) / "OpenTabs.iconset"
+        iconset = Path(tmp) / "Minora.iconset"
         iconset.mkdir()
         for n in (16, 32, 128, 256, 512):
             for scale, suffix in ((1, ""), (2, "@2x")):
@@ -100,7 +124,7 @@ def mac_icns(dest):
                                check=True, capture_output=True)
         subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(dest)],
                        check=True)
-    LAYERS = flat
+    INSET, SS = 0.0, 4
     print(f"wrote {dest}")
 
 
@@ -114,12 +138,12 @@ def main():
         offset += len(img)
     for img in images:
         out += img
-    dest = Path(__file__).resolve().parent.parent / "assets" / "opentabs.ico"
+    dest = Path(__file__).resolve().parent.parent / "assets" / "minora.ico"
     dest.write_bytes(out)
     print(f"wrote {dest} ({len(out)} bytes)")
     import sys
     if sys.platform == "darwin":
-        mac_icns(dest.with_name("OpenTabs.icns"))
+        mac_icns(dest.with_name("Minora.icns"))
 
 
 if __name__ == "__main__":

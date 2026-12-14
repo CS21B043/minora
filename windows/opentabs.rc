@@ -1,7 +1,7 @@
 // Resources linked into OpenTabs.exe: icon, manifest, version info.
 // The build passes this folder and ../assets as include dirs.
 
-1 ICON "opentabs.ico"
+1 ICON "minora.ico"
 1 24 "opentabs.manifest"   // 24 = RT_MANIFEST
 
 1 VERSIONINFO

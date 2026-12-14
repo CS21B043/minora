@@ -280,7 +280,7 @@ Lm_gui:
   bl    _objc_allocateClassPair
   mov   x20, x0
   ADR   x21, method_table
-  mov   x22, #13
+  mov   x22, #14
 3:
   mov   x0, x20
   ldr   x1, [x21]
@@ -430,6 +430,11 @@ Lm_gui:
   mov   x0, x19
   mov   x2, #1
   SEND  activateIgnoringOtherApps
+  mov   x0, x22                             // once settled, give unused
+  LDSEL x2, relieve                         // memory back to the system
+  mov   x3, #0
+  FD    d0, K_RELIEF_SECS
+  SEND  performSelector
   mov   x0, x19
   SEND  run                                 // returns only at exit
   mov   w0, #0
@@ -2997,6 +3002,12 @@ _ret_yes:
   ret
 
 .p2align 2
+_mv_relieve:
+  mov   x0, #0
+  mov   x1, #0
+  b     _malloc_zone_pressure_relief
+
+.p2align 2
 _mv_hide_toast:
   PROLOGUE
   LDG   x0, g_toast
@@ -3006,6 +3017,9 @@ _mv_hide_toast:
   LDG   x0, g_view
   mov   x2, #1
   SEND  setNeedsDisplay
+  mov   x0, #0                              // and hand back what the last
+  mov   x1, #0                              // action used
+  bl    _malloc_zone_pressure_relief
   EPILOGUE
 
 .p2align 2
@@ -3489,6 +3503,7 @@ method_table:                               // selector, implementation, types
   .quad Lsel_keyDown,        _mv_key,           cs_types_action
   .quad Lsel_resetCursorRects, _mv_cursors,     cs_types_void
   .quad Lsel_hideToast,      _mv_hide_toast,    cs_types_action
+  .quad Lsel_relieve,        _mv_relieve,       cs_types_action
   .quad Lsel_applySchedule,  _mv_apply,         cs_types_action
   .quad Lsel_nameChanged,    _mv_name_changed,  cs_types_action
   .quad Lsel_addSite,        _mv_add_site,      cs_types_action
@@ -3595,6 +3610,7 @@ K_SX:         .double 0.854545              // card scene: 220x58 art -> 188x62
 K_SY:         .double 1.068966
 K_TOAST_SECS: .double 3.2
 K_SETTLE_SECS: .double 0.6
+K_RELIEF_SECS: .double 1.5
 K_SHADOW_INK: .double 0.106, 0.122, 0.165, 0.16
 K_SHADOW_ACC: .double 0.910, 0.349, 0.047, 0.40
 sky_locs:     .double 0, 0.55, 1
@@ -4281,6 +4297,7 @@ SEL mouseDown,             "mouseDown:"
 SEL keyDown,               "keyDown:"
 SEL resetCursorRects,      "resetCursorRects"
 SEL hideToast,             "hideToast:"
+SEL relieve,               "relieve:"
 SEL applySchedule,         "applySchedule:"
 SEL nameChanged,           "nameChanged:"
 SEL addSite,               "addSite:"

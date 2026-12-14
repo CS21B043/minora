@@ -243,7 +243,7 @@ _main:
   // --- the window
   LDCLS x0, NSWindow
   SEND  alloc
-  RECT  0, 0, 620, 520
+  RECT  0, 0, 560, 440
   mov   x2, #15                             // titled|closable|miniaturizable|resizable
   mov   x3, #2                              // NSBackingStoreBuffered
   mov   x4, #0
@@ -252,7 +252,7 @@ _main:
   ADR   x2, s_title
   SEND  setTitle
   mov   x0, x21
-  mov   w9, #600
+  mov   w9, #540
   scvtf d0, w9
   mov   w9, #400
   scvtf d1, w9
@@ -269,10 +269,10 @@ _main:
   //   Websites to open, one per line:
   //   [list ..........................................................]
   //   Browser:            [Default browser   v]  Open as: [New tabs  v]
-  //   Open automatically: [Every day at      v] [ 9:00 AM ]
-  //   status ...................          [Load from file...] [Open now]
+  //   Open automatically: [Every day at      v] [9:00 AM v]
+  //   status (2 lines) .....          [Load from file...] [Open now]
   ADR   x0, s_hint
-  RECT  12, 494, 596, 16
+  RECT  12, 414, 536, 16
   mov   x2, #(WIDTH | MIN_Y)
   bl    _label
 
@@ -282,7 +282,7 @@ _main:
   mov   x2, #2                              // NSBezelBorder
   SEND  setBorderType
   mov   x0, x22
-  RECT  12, 126, 596, 362
+  RECT  12, 122, 536, 286
   mov   x2, #(WIDTH | HEIGHT)
   bl    _place
   SEND  documentView
@@ -313,64 +313,73 @@ _main:
   SEND  setTextContainerInset
 
   ADR   x0, s_browser
-  RECT  12, 94, 130, 17
+  RECT  12, 89, 126, 17
   mov   x2, #MAX_Y
   bl    _label
   ADR   x0, browsers
   mov   x1, #NBROWSERS
   mov   x2, #BROWSER_SIZE
-  RECT  144, 89, 196, 26
+  RECT  140, 84, 184, 26
   bl    _popup
   STG   x0, g_pop_browser, x9
 
   ADR   x0, s_open_as
-  RECT  352, 94, 60, 17
+  RECT  334, 89, 58, 17
   mov   x2, #MAX_Y
   bl    _label
   ADR   x0, modes
   mov   x1, #3
   mov   x2, #8
-  RECT  412, 89, 170, 26
+  RECT  392, 84, 158, 26
   bl    _popup
   STG   x0, g_pop_mode, x9
 
   ADR   x0, s_open_auto
-  RECT  12, 60, 130, 17
+  RECT  12, 55, 126, 17
   mov   x2, #MAX_Y
   bl    _label
   ADR   x0, whens
   mov   x1, #NWHEN
   mov   x2, #8
-  RECT  144, 55, 196, 26
+  RECT  140, 50, 184, 26
   bl    _popup
   STG   x0, g_pop_when, x9
 
-  LDCLS x0, NSDatePicker
-  SEND  new
+  // time of day: 48 half-hour slots, titled in the user's own clock format
+  LDCLS x0, NSCalendar
+  SEND  currentCalendar
   mov   x23, x0
-  STG   x23, g_picker, x9
-  mov   x2, #0                              // text field + stepper
-  SEND  setDatePickerStyle
+  ADR   x24, g_time_titles
+  mov   x25, #0
+7:
   mov   x0, x23
-  mov   x2, #0x0c                           // hours and minutes only
-  SEND  setDatePickerElements
-  mov   x0, x23
-  mov   x2, x20
-  SEND  setTarget
-  mov   x0, x23
-  LDSEL x2, settingsChanged
-  SEND  setAction
-  mov   x0, x23
-  RECT  350, 56, 110, 24
-  mov   x2, #MAX_Y
-  bl    _place
+  lsr   x2, x25, #1                         // hour
+  and   x3, x25, #1
+  mov   x9, #30
+  mul   x3, x3, x9                          // minute
+  bl    _calendar_set
+  mov   x2, x0
+  LDCLS x0, NSDateFormatter
+  mov   x3, #0                              // no date
+  mov   x4, #1                              // short time
+  SEND  localizedStringFromDate
+  str   x0, [x24, x25, lsl #3]
+  add   x25, x25, #1
+  cmp   x25, #48
+  b.lo  7b
+  mov   x0, x24
+  mov   x1, #48
+  mov   x2, #8
+  RECT  332, 50, 112, 26
+  bl    _popup
+  STG   x0, g_picker, x9
 
   LDCLS x0, NSButton
   ADR   x2, s_load
   mov   x3, x20
   LDSEL x4, loadList
   SEND  buttonWithTitle
-  RECT  362, 12, 136, 32
+  RECT  300, 12, 136, 32
   mov   x2, #(MIN_X | MAX_Y)
   bl    _place
 
@@ -386,17 +395,17 @@ _main:
   mov   x2, #0x100000                       // NSEventModifierFlagCommand
   SEND  setKeyEquivalentModifierMask
   mov   x0, x23
-  RECT  498, 12, 112, 32
+  RECT  436, 12, 112, 32
   mov   x2, #(MIN_X | MAX_Y)
   bl    _place
 
-  ADR   x0, s_empty
-  RECT  12, 21, 344, 16
-  mov   x2, #(WIDTH | MAX_Y)
-  bl    _label
+  LDCLS x0, NSTextField                     // status: wraps to two lines
+  ADR   x2, s_empty
+  SEND  wrappingLabelWithString
   STG   x0, g_status, x9
-  mov   x2, #4                              // truncate with "..." if long
-  SEND  setLineBreakMode
+  RECT  12, 10, 282, 34
+  mov   x2, #(WIDTH | MAX_Y)
+  bl    _place
 
   // --- restore the last list and settings
   LDCLS x0, NSUserDefaults
@@ -858,6 +867,14 @@ _apply_schedule:
   mov   x2, x23
   ADR   x3, s_key_ProgramArguments
   SEND  setObject
+  LDCLS x0, NSDictionary                    // small-object allocator off:
+  ADR   x2, s_zero                          // 2.0 MB peak instead of 2.7 MB
+  ADR   x3, s_key_MallocNanoZone
+  SEND  dictionaryWithObject
+  mov   x2, x0
+  mov   x0, x22
+  ADR   x3, s_key_EnvironmentVariables
+  SEND  setObject
 
   cmp   x19, #WHEN_LOGIN
   b.ne  2f
@@ -912,12 +929,7 @@ _apply_schedule:
   ADR   x3, s_key_StartCalendarInterval
   SEND  setObject
   LDG   x0, g_picker
-  SEND  dateValue
-  mov   x2, x0
-  LDCLS x0, NSDateFormatter
-  mov   x3, #0                              // no date
-  mov   x4, #1                              // short time, user's locale
-  SEND  localizedStringFromDate
+  SEND  titleOfSelectedItem
   mov   x1, x0
   ADR   x0, s_fmt_sched_daily
   bl    _format2
@@ -1121,52 +1133,32 @@ _format2:
   add   sp, sp, #32
   ret
 
-// _picker_minutes() -> x0 = picker time as minutes after midnight
+// _picker_minutes() -> x0 = chosen time as minutes after midnight
 .p2align 2
 _picker_minutes:
-  stp   x29, x30, [sp, #-48]!
+  stp   x29, x30, [sp, #-16]!
   mov   x29, sp
-  stp   x19, x20, [sp, #16]
-  str   x21, [sp, #32]
   LDG   x0, g_picker
-  SEND  dateValue
-  mov   x19, x0
-  LDCLS x0, NSCalendar
-  SEND  currentCalendar
-  mov   x20, x0
-  mov   x2, #32                             // NSCalendarUnitHour
-  mov   x3, x19
-  SEND  component
-  mov   x21, x0
-  mov   x0, x20
-  mov   x2, #64                             // NSCalendarUnitMinute
-  mov   x3, x19
-  SEND  component
-  mov   x9, #60
-  madd  x0, x21, x9, x0
-  ldr   x21, [sp, #32]
-  ldp   x19, x20, [sp, #16]
-  ldp   x29, x30, [sp], #48
+  SEND  indexOfSelectedItem
+  cmp   x0, #48
+  csel  x0, x0, xzr, lo
+  mov   x9, #30
+  mul   x0, x0, x9
+  ldp   x29, x30, [sp], #16
   ret
 
 // _set_picker_minutes(x0 = minutes after midnight)
 .p2align 2
 _set_picker_minutes:
-  stp   x29, x30, [sp, #-32]!
+  stp   x29, x30, [sp, #-16]!
   mov   x29, sp
-  stp   x19, x20, [sp, #16]
-  mov   x19, x0
-  LDCLS x0, NSCalendar
-  SEND  currentCalendar
-  mov   x9, #60
-  udiv  x2, x19, x9                         // hour
-  msub  x3, x2, x9, x19                     // minute
-  bl    _calendar_set
-  mov   x2, x0
+  mov   x9, #30
+  udiv  x2, x0, x9
+  cmp   x2, #48
+  csel  x2, x2, xzr, lo
   LDG   x0, g_picker
-  SEND  setDateValue
-  ldp   x19, x20, [sp, #16]
-  ldp   x29, x30, [sp], #32
+  SEND  selectItemAtIndex
+  ldp   x29, x30, [sp], #16
   ret
 
 // _calendar_set(x0 = calendar, x2 = hour, x3 = minute) -> today at that time
@@ -1435,6 +1427,7 @@ launch_block_desc:
 .zerofill __DATA,__bss,g_encoding,8,3
 .zerofill __DATA,__bss,g_pending,8,3
 .zerofill __DATA,__bss,g_done,8,3
+.zerofill __DATA,__bss,g_time_titles,384,3
 
 .section __TEXT,__cstring,cstring_literals
 cs_class_name:     .asciz "OTController"
@@ -1510,6 +1503,9 @@ NSSTR s_key_RunAtLoad, "RunAtLoad"
 NSSTR s_key_StartInterval, "StartInterval"
 NSSTR s_key_StartCalendarInterval, "StartCalendarInterval"
 NSSTR s_key_Hour,     "Hour"
+NSSTR s_key_EnvironmentVariables, "EnvironmentVariables"
+NSSTR s_key_MallocNanoZone, "MallocNanoZone"
+NSSTR s_zero,         "0"
 NSSTR s_key_Minute,   "Minute"
 
 NSSTR s_quit,         "Quit Open Multiple Tabs"
@@ -1569,13 +1565,13 @@ CLS NSUserDefaults
 CLS NSCharacterSet
 CLS NSMutableArray
 CLS NSMutableDictionary
+CLS NSDictionary
 CLS NSURL
 CLS NSWorkspace
 CLS NSWorkspaceOpenConfiguration
 CLS NSString
 CLS NSOpenPanel
 CLS NSBundle
-CLS NSDatePicker
 CLS NSDate
 CLS NSCalendar
 CLS NSDateFormatter
@@ -1610,7 +1606,8 @@ SEL setFrame,              "setFrame:"
 SEL setAutoresizingMask,   "setAutoresizingMask:"
 SEL addSubview,            "addSubview:"
 SEL labelWithString,       "labelWithString:"
-SEL setLineBreakMode,      "setLineBreakMode:"
+SEL wrappingLabelWithString, "wrappingLabelWithString:"
+SEL titleOfSelectedItem,   "titleOfSelectedItem"
 SEL scrollableTextView,    "scrollableTextView"
 SEL setBorderType,         "setBorderType:"
 SEL documentView,          "documentView"
@@ -1630,10 +1627,6 @@ SEL indexOfSelectedItem,   "indexOfSelectedItem"
 SEL setTarget,             "setTarget:"
 SEL setAction,             "setAction:"
 SEL setHidden,             "setHidden:"
-SEL setDatePickerStyle,    "setDatePickerStyle:"
-SEL setDatePickerElements, "setDatePickerElements:"
-SEL dateValue,             "dateValue"
-SEL setDateValue,          "setDateValue:"
 SEL date,                  "date"
 SEL currentCalendar,       "currentCalendar"
 SEL component,             "component:fromDate:"
@@ -1669,6 +1662,7 @@ SEL componentsSeparatedByCharactersInSet, "componentsSeparatedByCharactersInSet:
 SEL array,                 "array"
 SEL arrayWithArray,        "arrayWithArray:"
 SEL dictionary,            "dictionary"
+SEL dictionaryWithObject,  "dictionaryWithObject:forKey:"
 SEL count,                 "count"
 SEL objectAtIndex,         "objectAtIndex:"
 SEL subarrayWithRange,     "subarrayWithRange:"

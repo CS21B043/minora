@@ -14,6 +14,9 @@
   <key>LSMinimumSystemVersion</key>     <string>11.0</string>
   <key>LSApplicationCategoryType</key>  <string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key>    <true/>
+  <!-- the small-object allocator keeps per-core pools; off saves ~1.5 MB -->
+  <key>LSEnvironment</key>
+  <dict><key>MallocNanoZone</key><string>0</string></dict>
   <key>NSHumanReadableCopyright</key>   <string>Written in ARM64 assembly. github.com/CS21B043/Open_Multiple_Tabs_Windows</string>
 </dict>
 </plist>

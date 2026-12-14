@@ -1,48 +1,31 @@
-# Open Multiple Tabs
+# Minora
 
-Paste a list of URLs, pick a browser, click **Open all**. Every link opens as a tab.
+**Your day, one tap away.**
 
-A tiny native app for **Windows** and **macOS**, written entirely in assembly:
-x86-64 on Windows, ARM64 on the Mac. No C runtime, no Electron, no framework
-of its own. It calls the operating system's GUI APIs directly.
+Minora keeps your everyday websites in *moments*: Morning, Work, Evening,
+or whatever you name them. Tap play and every website in that moment opens
+at once. You can also let it open them for you each time you sign in, every
+day at a set time, or every 15, 30 or 60 minutes.
 
-```
-┌ Open Multiple Tabs ──────────────────────────────────────────┐
-│ One URL per line. Lines starting with # are skipped.         │
-│ ┌──────────────────────────────────────────────────────────┐ │
-│ │ # morning                                                │ │
-│ │ github.com/CS21B043                                      │ │
-│ │ https://news.ycombinator.com                             │ │
-│ └──────────────────────────────────────────────────────────┘ │
-│ Browser: [Google Chrome  ▾]          [Load list...][Open all] │
-│ Opened 2 tabs in Chrome.                                     │
-└──────────────────────────────────────────────────────────────┘
-```
+- **Open as** tabs, in a new window, or in a private window.
+- **Pick a browser:** your default one, or another one installed on your computer, shown by its own icon.
+- **Typing websites:** type `news.com` and Minora adds the `https://` for you. You can also paste several at once.
+- **The sky changes** with the time of day: morning, afternoon, evening, night.
 
-## Use it
-
-- **One URL per line.** `github.com` works: anything without a scheme gets `https://`.
-- Blank lines and lines starting with `#` are ignored, so you can keep notes in the list.
-- **Browser:** your default browser, Chrome, Firefox, Edge, Brave, Opera or Vivaldi (and Safari on the Mac).
-  If the browser isn't installed, the status line says so.
-- **Open all** (or **Ctrl+Enter** on Windows, **⌘↩** on the Mac) opens everything.
-  A named browser gets every URL in a single launch, so they arrive as tabs of one window.
-- **Load list...** imports a `.txt` file (UTF-8, UTF-16 or ANSI; any line endings).
-  On Windows you can also drag a `.txt` onto the window.
-- Your list and browser choice are remembered:
-  - Windows: `urls.txt` and `OpenTabs.ini` next to `OpenTabs.exe`, so the app stays portable.
-    You can edit `urls.txt` by hand.
-  - macOS: the app's preferences (`io.github.cs21b043.opentabs`).
+Minora runs on **Windows** and **macOS** (Apple silicon) with the same look on both.
+It's written entirely in assembly (x86-64 on Windows, ARM64 on the Mac) and
+draws its own window. There's no framework, no web view and no C runtime, so
+the whole app is about 100 KB.
 
 ### Download
 
-Get `OpenTabs.exe` (Windows) or `OpenTabs-mac.zip` (Apple silicon Macs) from
-[Releases](../../releases), or build it yourself (below). Neither download is
-signed by a paid developer certificate, so the first launch needs one extra click:
+Get `Minora-windows.zip` or `Minora-mac.zip` from [Releases](../../releases),
+or build it yourself (below). Neither is signed with a paid certificate, so
+the first launch needs one extra click:
 
 - **Windows** SmartScreen: *More info → Run anyway*.
 - **macOS**: right-click the app → *Open* → *Open*. If macOS says the app is damaged,
-  run `xattr -dr com.apple.quarantine "Open Multiple Tabs.app"`.
+  run `xattr -dr com.apple.quarantine Minora.app`.
 
 ## Build
 
@@ -52,26 +35,35 @@ signed by a paid developer certificate, so the first launch needs one extra clic
 | Windows `.exe` (on Windows) | `nasm` + mingw-w64 on PATH (e.g. MSYS2: `pacman -S nasm mingw-w64-x86_64-gcc`) | `windows\build.bat` |
 | macOS `.app` (Apple silicon) | Xcode command line tools | `macos/build.sh` |
 
-`gcc`/`clang` appear in the build scripts only as linker front ends. There is no C source.
+`gcc`/`clang` appear in the build scripts only as linker front ends. There is
+no C source. `tools/make_icon.py` draws the icon (`assets/minora.ico`,
+`assets/Minora.icns`).
 
 ## How it's built
 
 | | Windows | macOS |
 |---|---|---|
-| Source | [`windows/opentabs.asm`](windows/opentabs.asm), x86-64, NASM | [`macos/opentabs.s`](macos/opentabs.s), ARM64 |
-| UI | Win32 controls (`CreateWindowExW`), themed via the manifest, DPI-scaled | AppKit through `objc_msgSend` |
-| Launching | `ShellExecuteExW` with all URLs on one command line (chunked under the 32K limit) | `NSWorkspace openURLs:withApplicationAtURL:` |
-| Libraries | kernel32, user32, gdi32, shell32, comdlg32, comctl32, ole32 | AppKit, Foundation, libobjc |
+| Source | [`windows/minora.asm`](windows/minora.asm), x86-64, NASM | [`macos/minora.s`](macos/minora.s), ARM64 |
+| Drawing | GDI+ into one off-screen bitmap, scaled to the screen's DPI | Core Graphics in a custom `NSView`, built at run time through `objc_msgSend` |
+| Icons | our own vector shapes on a 24-unit grid; browser icons from the browsers themselves | the same shapes |
+| Text boxes | two `EDIT` controls, made only when a moment is edited | two `NSTextField`s, likewise |
+| Saved in | `HKEY_CURRENT_USER\Software\Minora` | preferences `io.github.cs21b043.minora` |
+| At sign-in | a `Minora N` value under the `Run` key | one LaunchAgent per moment |
+| Daily / repeating | Task Scheduler task `Minora\Moment N` (runs on battery, catches up after sleep) | the same LaunchAgent, with a calendar or interval |
 
-On the Mac, selector, class and string references live in the same Mach-O
-sections a compiler would emit (`__objc_selrefs`, `__objc_classrefs`,
-`__cfstring`), so dyld resolves them at load time and the app does no runtime
-lookups. The whole program is about 3.3 KB of machine code.
+A schedule runs `Minora --open N`: it opens moment N with no window and
+exits within milliseconds, so nothing stays running in the background.
+`Minora --shot file.png [edit|toast]` draws the window into a PNG, which is
+how the design is checked without a screen (`MINORA_HOUR` picks the sky).
 
-`tests/smoke.ps1` drives the Windows build through UI Automation on a real
-Windows machine in CI (see `.github/workflows/build.yml`). It loads a list,
-opens tabs in Edge, checks the missing-browser error, and checks that the list
-and browser choice are saved.
+Memory: the Mac app uses about 19 MB when open. Most of that is the
+system's own cost for a window (AppKit, the window's picture, the window
+server), and the next work is to cut each of those down.
+
+`tests/smoke.ps1` runs the Windows build on a real Windows machine in CI (see
+`.github/workflows/build.yml`). It saves pictures of every screen, opens
+websites in Edge with and without a window, clicks through play, edit and all
+the schedules, and checks the registry, the `Run` key and Task Scheduler.
 
 ## The original batch files
 

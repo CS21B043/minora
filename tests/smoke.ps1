@@ -1,18 +1,27 @@
-# Smoke test for OpenTabs.exe: starts the real app, drives it through UI
-# Automation, and checks what a user would see. Runs on the windows-latest
-# GitHub runner (Chrome, Edge and Firefox installed; Brave is not).
+# Smoke test for Minora.exe on the windows-latest GitHub runner (Chrome, Edge
+# and Firefox are installed there). The window is drawn by Minora itself, so
+# there are no buttons for UI Automation to find: this test sends clicks to
+# places in the 640 x 520 view, and checks what Minora saves and starts.
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class W {
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+}
+'@
 
 $repo = (Resolve-Path "$PSScriptRoot\..").Path
-$work = Join-Path ([IO.Path]::GetTempPath()) 'opentabs-smoke'
+$work = Join-Path ([IO.Path]::GetTempPath()) 'minora-smoke'
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $work | Out-Null
-Copy-Item "$repo\windows\OpenTabs.exe" $work
-
-$AE    = [System.Windows.Automation.AutomationElement]
-$CT    = [System.Windows.Automation.ControlType]
-$Scope = [System.Windows.Automation.TreeScope]::Descendants
+Copy-Item "$repo\windows\Minora.exe" $work
+$exe  = "$work\Minora.exe"
+$key  = 'HKCU:\Software\Minora'
+$run  = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 
 function Fail($why) { Shot 'screenshot-failure'; throw $why }
 
@@ -25,116 +34,131 @@ function Shot($name) {
     $g.Dispose(); $bmp.Dispose()
 }
 
-function All($root, $type) {
-    $root.FindAll($Scope, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $type)))
+function Minora([string[]]$argv) {
+    $p = Start-Process $exe -ArgumentList $argv -WorkingDirectory $env:SystemRoot -PassThru -Wait
+    if ($p.ExitCode -ne 0) { Fail "Minora $argv exited with $($p.ExitCode)" }
 }
 
-function Start-App {
-    # started from another folder on purpose: the app must find urls.txt
-    # next to the exe, not in the current directory
-    $p = Start-Process "$work\OpenTabs.exe" -WorkingDirectory $env:SystemRoot -PassThru
-    for ($i = 0; $i -lt 50 -and $p.MainWindowHandle -eq 0 -and -not $p.HasExited; $i++) {
-        Start-Sleep -Milliseconds 200; $p.Refresh()
-    }
-    if ($p.HasExited) { Fail "OpenTabs exited on startup (code $($p.ExitCode))" }
-    if ($p.MainWindowHandle -eq 0) { Fail 'OpenTabs never showed a window' }
-    Start-Sleep -Milliseconds 500
-    $p
+function Seed($sites, $browser, $mode) {
+    Remove-Item $key -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item $key | Out-Null
+    Set-ItemProperty $key Sites0 $sites
+    Set-ItemProperty $key Browser $browser -Type DWord
+    Set-ItemProperty $key Mode $mode -Type DWord
 }
 
-function EditText($win) {
-    $edit = (All $win $CT::Edit)[0]
-    $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+function EdgeArgs {
+    (Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ForEach-Object CommandLine) -join "`n"
 }
 
-function StatusLine($win) {
-    # the static texts are the hint, "Browser:" and the status line (last)
-    $texts = @(All $win $CT::Text | ForEach-Object { $_.Current.Name })
-    "  texts: $($texts -join ' | ')" | Write-Host
-    $texts[-1]
+function Kill-Edge {
+    Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Seconds 1
 }
 
-function ClickOpen($win) {
-    $btn = @(All $win $CT::Button | Where-Object { ($_.Current.Name -replace '&', '') -eq 'Open all' })[0]
-    if (-not $btn) { Fail 'no "Open all" button' }
-    $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Start-Sleep -Seconds 3
+# a click at (x, y) in view units: Minora's view is 640 wide at any DPI
+function Click($p, $x, $y) {
+    $r = New-Object W+RECT
+    [W]::GetClientRect($p.MainWindowHandle, [ref]$r) | Out-Null
+    $s  = ($r.R - $r.L) / 640.0
+    $lp = ([int]($y * $s) -shl 16) -bor [int]($x * $s)
+    [W]::PostMessageW($p.MainWindowHandle, 0x201, [IntPtr]1, [IntPtr]$lp) | Out-Null
+    [W]::PostMessageW($p.MainWindowHandle, 0x202, [IntPtr]0, [IntPtr]$lp) | Out-Null
+    Start-Sleep -Milliseconds 700
 }
 
-function Stop-App($p) {
-    $p.CloseMainWindow() | Out-Null
-    if (-not $p.WaitForExit(5000)) { Fail 'OpenTabs did not close' }
-    if ($p.ExitCode -ne 0) { Fail "exit code $($p.ExitCode)" }
+function TaskExists($name) {
+    & schtasks.exe /Query /TN $name 2>$null | Out-Null
+    $LASTEXITCODE -eq 0
 }
 
 # ---------------------------------------------------------------------------
-Write-Host '1. restores urls.txt (UTF-8, LF line endings, comment, blanks, no scheme) and the browser'
-[IO.File]::WriteAllText("$work\urls.txt", "# test list`n`nexample.com`n  https://www.iana.org/help/example-domains  `n")
-[IO.File]::WriteAllText("$work\OpenTabs.ini", "[OpenTabs]`r`nBrowser=3`r`n")   # 3 = Microsoft Edge
+Write-Host '1. pictures of the window: each time of day, editing, a message'
+Remove-Item $key -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($h in 8, 14, 19, 23) {
+    $env:MINORA_HOUR = "$h"
+    Minora '--shot', "`"$repo\screenshot-home-$h.png`""
+}
+$env:MINORA_HOUR = '8'
+Minora '--shot', "`"$repo\screenshot-edit.png`"", 'edit'
+Minora '--shot', "`"$repo\screenshot-toast.png`"", 'toast'
+Remove-Item Env:\MINORA_HOUR
+foreach ($f in Get-ChildItem "$repo\screenshot-*.png") {
+    Write-Host "  $($f.Name): $($f.Length) bytes"
+    if ($f.Length -lt 10000) { Fail "$($f.Name) looks empty" }
+}
 
-$p   = Start-App
-$win = $AE::FromHandle($p.MainWindowHandle)
-if ($p.MainWindowTitle -ne 'Open Multiple Tabs') { Fail "window title: '$($p.MainWindowTitle)'" }
-$text = EditText $win
-Write-Host "  edit box: $($text -replace "`r", '\r' -replace "`n", '\n')"
-if ($text -notmatch "example\.com\r\n") { Fail 'urls.txt not loaded / line endings not converted' }
-$combo = (All $win $CT::ComboBox)[0]
-$sel = $combo.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name
-Write-Host "  browser: $sel"
-if ($sel -ne 'Microsoft Edge') { Fail "browser from OpenTabs.ini not restored: '$sel'" }
-if ((StatusLine $win) -notlike 'Loaded urls.txt*') { Fail 'startup status line' }
+# ---------------------------------------------------------------------------
+Write-Host '2. --open: no scheme, a # note, blank lines and spaces -> Edge, as tabs'
+Kill-Edge
+Seed "example.com`n# a note`n`n  https://www.iana.org/help/example-domains  " 2 0
+Minora '--open', '0'
+Start-Sleep -Seconds 3
+$a = EdgeArgs
+Write-Host "  msedge: $(($a -split "`n")[0])"
+if ($a -notlike '*https://example.com*') { Fail 'Edge did not get https://example.com' }
+if ($a -notlike '*https://www.iana.org/help/example-domains*') { Fail 'Edge did not get the iana URL' }
+Kill-Edge
+
+Write-Host '3. --open in a new window'
+Seed 'example.com' 2 1
+Minora '--open', '0'
+Start-Sleep -Seconds 3
+if ((EdgeArgs) -notlike '*--new-window*') { Fail 'Edge was not asked for a new window' }
+Kill-Edge
+
+# ---------------------------------------------------------------------------
+Write-Host '4. the window: play, edit, schedules, back, close'
+Seed 'example.com' 2 0
+$p = Start-Process $exe -WorkingDirectory $env:SystemRoot -PassThru
+for ($i = 0; $i -lt 50 -and $p.MainWindowHandle -eq 0 -and -not $p.HasExited; $i++) {
+    Start-Sleep -Milliseconds 200; $p.Refresh()
+}
+if ($p.HasExited) { Fail "Minora exited on startup (code $($p.ExitCode))" }
+if ($p.MainWindowHandle -eq 0) { Fail 'Minora never showed a window' }
+if ($p.MainWindowTitle -ne 'Minora') { Fail "window title: '$($p.MainWindowTitle)'" }
+Start-Sleep -Milliseconds 800
 Shot 'screenshot-1-start'
 
-# ---------------------------------------------------------------------------
-Write-Host '2. typing marks the list as changed'
-(All $win $CT::Edit)[0].SetFocus()
-[System.Windows.Forms.SendKeys]::SendWait('^{END}{ENTER}github.com/CS21B043')
-Start-Sleep -Milliseconds 500
-if ((EditText $win) -notmatch 'github\.com/CS21B043') { Fail 'typing did not reach the edit box' }
-
-# ---------------------------------------------------------------------------
-Write-Host '3. Open all -> Edge gets 3 URLs, the list is saved'
-$edgeBefore = @(Get-Process msedge -ErrorAction SilentlyContinue).Count
-ClickOpen $win
-$status = StatusLine $win
-if ($status -ne 'Opened 3 tabs in Edge.') { Fail "status after open: '$status'" }
-$edgeAfter = @(Get-Process msedge -ErrorAction SilentlyContinue).Count
-Write-Host "  msedge processes: $edgeBefore -> $edgeAfter"
-if ($edgeAfter -le $edgeBefore -and $edgeAfter -eq 0) { Fail 'Edge was not started' }
-$cmdlines = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ForEach-Object CommandLine
-$all = $cmdlines -join "`n"
-foreach ($u in 'https://example.com', 'https://www.iana.org/help/example-domains', 'https://github.com/CS21B043') {
-    if ($all -notlike "*$u*") { Write-Host "  (note: '$u' not visible in msedge command lines)" }
-}
+Click $p 175 383                                  # play on the first card
+Start-Sleep -Seconds 3
+if ((EdgeArgs) -notlike '*https://example.com*') { Fail 'play did not open Edge' }
 Shot 'screenshot-2-opened'
-$saved = [IO.File]::ReadAllText("$work\urls.txt")
-if ($saved -notmatch 'github\.com/CS21B043') { Fail 'urls.txt not saved after Open all' }
-Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
-Stop-App $p
+Kill-Edge
 
-# ---------------------------------------------------------------------------
-Write-Host '4. a browser that is not installed gives a readable error, not a crash'
-[IO.File]::WriteAllText("$work\OpenTabs.ini", "[OpenTabs]`r`nBrowser=4`r`n")   # 4 = Brave
-$p   = Start-App
-$win = $AE::FromHandle($p.MainWindowHandle)
-if ((EditText $win) -notmatch 'github\.com/CS21B043') { Fail 'saved list not restored on restart' }
-ClickOpen $win
-$status = StatusLine $win
-if ($status -notlike "Couldn't start Brave*") { Fail "status for missing browser: '$status'" }
-if ($p.HasExited) { Fail 'crashed after a failed launch' }
-Shot 'screenshot-3-missing-browser'
+Click $p 60 240                                   # the card: edit it
+Shot 'screenshot-3-edit'
 
-# ---------------------------------------------------------------------------
-Write-Host '5. switching browser is remembered'
-$combo = (All $win $CT::ComboBox)[0]
-$combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-Start-Sleep -Milliseconds 300
-$item = $combo.FindFirst($Scope, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, 'Mozilla Firefox')))
-$item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-$combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
-Stop-App $p
-$ini = [IO.File]::ReadAllText("$work\OpenTabs.ini")
-Write-Host "  ini: $ini"
-if ($ini -notmatch 'Browser=2') { Fail 'browser choice not saved' }
+Click $p 420 326                                  # Every day at ...
+Start-Sleep -Seconds 4
+if ((Get-ItemProperty $key).When0 -ne 5) { Fail 'every day was not saved' }
+if (-not (TaskExists 'Minora\Moment 1')) { Fail 'no daily task in Task Scheduler' }
+Shot 'screenshot-4-daily'
+
+Click $p 420 276                                  # When I sign in
+Start-Sleep -Seconds 4
+$v = (Get-ItemProperty $run -ErrorAction SilentlyContinue).'Minora 1'
+Write-Host "  Run value: $v"
+if ($v -notlike '*Minora.exe" --open 0') { Fail 'sign-in was not set up' }
+if (TaskExists 'Minora\Moment 1') { Fail 'the daily task was not removed' }
+
+Click $p 420 376                                  # Every 30 minutes
+Start-Sleep -Seconds 4
+if ((Get-ItemProperty $key).When0 -ne 3) { Fail 'every 30 minutes was not saved' }
+if (-not (TaskExists 'Minora\Moment 1')) { Fail 'no repeating task in Task Scheduler' }
+if ((Get-ItemProperty $run -ErrorAction SilentlyContinue).'Minora 1') { Fail 'sign-in was not removed' }
+
+Click $p 420 226                                  # When I tap
+Start-Sleep -Seconds 4
+if (TaskExists 'Minora\Moment 1') { Fail 'the repeating task was not removed' }
+
+Click $p 41 191                                   # back
+Click $p 46 484                                   # the first browser icon
+Shot 'screenshot-5-home'
+if ($p.HasExited) { Fail 'Minora crashed' }
+
+$p.CloseMainWindow() | Out-Null
+if (-not $p.WaitForExit(5000)) { Fail 'Minora did not close' }
+if ($p.ExitCode -ne 0) { Fail "exit code $($p.ExitCode)" }
 
 Write-Host 'All smoke tests passed.'

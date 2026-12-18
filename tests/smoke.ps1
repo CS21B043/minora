@@ -34,8 +34,12 @@ function Shot($name) {
     $g.Dispose(); $bmp.Dispose()
 }
 
+# runs Minora and waits for it alone (Start-Process -Wait would also wait
+# for the browser it starts, which never exits)
 function Minora([string[]]$argv) {
-    $p = Start-Process $exe -ArgumentList $argv -WorkingDirectory $env:SystemRoot -PassThru -Wait
+    $p = Start-Process $exe -ArgumentList $argv -WorkingDirectory $env:SystemRoot -PassThru
+    $p.Handle | Out-Null                          # keeps the exit code readable
+    if (-not $p.WaitForExit(30000)) { $p.Kill(); Fail "Minora $argv did not finish" }
     if ($p.ExitCode -ne 0) { Fail "Minora $argv exited with $($p.ExitCode)" }
 }
 

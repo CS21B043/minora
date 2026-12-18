@@ -167,3 +167,4 @@ if (-not $p.WaitForExit(5000)) { Fail 'Minora did not close' }
 if ($p.ExitCode -ne 0) { Fail "exit code $($p.ExitCode)" }
 
 Write-Host 'All smoke tests passed.'
+exit 0

@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+if command -v x86_64-w64-mingw32-windres >/dev/null 2>&1; then
   P=x86_64-w64-mingw32-
 else
   P=   # MSYS2 / native mingw: tools have no prefix

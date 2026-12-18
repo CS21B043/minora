@@ -461,7 +461,7 @@ gdipInput:     dd 1, 0
                dd 0, 0
 clsidPng:      dd 0x557CF406
                dw 0x1A04, 0x11D3
-               db 0x9A, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0x99, 0xEE
+               db 0x9A, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0xF3, 0x2E
 
 ; ---------------------------------------------------------------------------
 section .rdata
@@ -1076,7 +1076,7 @@ gui:
 .shot_draw:
     call render
     call save_png
-    xor  ecx, ecx
+    mov  ecx, eax                       ; 0, or what GDI+ said went wrong
     call ExitProcess
 
 .show:
@@ -3083,9 +3083,11 @@ draw_toast:
     call text
     ENDFUNCX 16
 
-; save_png: the off-screen picture to the --shot file
+; save_png: the off-screen picture to the --shot file -> eax = 0, or
+; 100 + GDI+ status if the picture couldn't be made, 200 + it if not saved
 save_png:
     FUNC 16
+    mov  qword [L(0)], 0
     mov  ecx, [g_cw]
     mov  edx, [g_ch]
     mov  r8d, ecx
@@ -3096,13 +3098,24 @@ save_png:
     lea  rax, [L(0)]
     mov  [A6], rax
     call GdipCreateBitmapFromScan0
+    test eax, eax
+    jz   .made
+    add  eax, 100
+    jmp  .out
+.made:
     mov  rcx, [L(0)]
     mov  rdx, [g_shotPath]
     lea  r8, [clsidPng]
     xor  r9d, r9d
     call GdipSaveImageToFile
+    mov  ebx, eax
     mov  rcx, [L(0)]
     call GdipDisposeImage
+    lea  eax, [rbx + 200]
+    test ebx, ebx
+    jnz  .out
+    xor  eax, eax
+.out:
     ENDFUNC
 
 ; ---------------------------------------------------------------------------

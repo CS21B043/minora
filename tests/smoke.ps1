@@ -71,8 +71,9 @@ function Click($p, $x, $y) {
     Start-Sleep -Milliseconds 700
 }
 
+# (through cmd: "not found" on stderr must not stop the test)
 function TaskExists($name) {
-    & schtasks.exe /Query /TN $name 2>$null | Out-Null
+    cmd /c "schtasks.exe /Query /TN `"$name`" >nul 2>&1"
     $LASTEXITCODE -eq 0
 }
 

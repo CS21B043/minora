@@ -1,0 +1,30 @@
+// Resources linked into Minora.exe: icon, manifest, version info.
+// The build passes this folder and ../assets as include dirs.
+
+1 ICON "minora.ico"
+1 24 "minora.manifest"   // 24 = RT_MANIFEST
+
+1 VERSIONINFO
+FILEVERSION     2,0,0,0
+PRODUCTVERSION  2,0,0,0
+FILEOS          0x40004    // VOS_NT_WINDOWS32
+FILETYPE        0x1        // VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription",  "Minora"
+      VALUE "FileVersion",      "2.0.0"
+      VALUE "InternalName",     "Minora"
+      VALUE "OriginalFilename", "Minora.exe"
+      VALUE "ProductName",      "Minora"
+      VALUE "ProductVersion",   "2.0.0"
+      VALUE "Comments",         "Your day, one tap away. Written in x86-64 assembly."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

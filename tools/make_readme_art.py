@@ -125,12 +125,18 @@ def hero():
                  f'begin="{i * 0.4:.1f}s" repeatCount="indefinite"/></circle></g>')
     s.append('</g>')
 
-    # the greeting changes with the sky
+    # the greeting changes with the sky: one fades out, then the next in
     for i, g in enumerate(GREETINGS):
-        vals = [1 if j == i else 0 for j in range(4)]
+        start, end = i / 4, (i + 1) / 4 - 0.03
+        if i == 0:
+            k, v = [0, end, end + 0.015, 0.985, 1], [1, 1, 0, 0, 1]
+        else:
+            k, v = [0, start - 0.015, start, end, end + 0.015, 1], [0, 0, 1, 1, 0, 0]
         s.append(f'<text x="640" y="116" text-anchor="middle" font-family="{FONT}" font-size="22" '
-                 f'font-weight="600" letter-spacing="3" fill="#F3E8FF" opacity="{vals[0]}">'
-                 + anim("opacity", vals) + g.upper() + '</text>')
+                 f'font-weight="600" letter-spacing="3" fill="#F3E8FF" opacity="{v[0]}">'
+                 f'<animate attributeName="opacity" values="{";".join(map(str, v))}" '
+                 f'keyTimes="{";".join(f"{x:.3f}" for x in k)}" dur="{DUR}s" repeatCount="indefinite"/>'
+                 + g.upper() + '</text>')
 
     # sparkle + wordmark + tagline
     s.append(f'<g transform="translate(398 140) scale(4.2)"><path d="{SPARKLE}" fill="#FFD27A"/></g>')

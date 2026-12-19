@@ -9,7 +9,6 @@
 ![Windows](https://img.shields.io/badge/Windows-x64-1E2650?logo=windows&logoColor=white)
 ![size](https://img.shields.io/badge/size-~100%20KB-E8590C)
 ![assembly](https://img.shields.io/badge/written%20in-assembly-6D4F9C)
-[![stars](https://img.shields.io/github/stars/CS21B043/minora?style=social)](https://github.com/CS21B043/minora/stargazers)
 
 ### Every morning you open the same eight tabs.<br>Minora opens them for you.
 
@@ -39,8 +38,8 @@ Morning, afternoon, evening and night each have their own sky, with fireflies
 
 <table>
 <tr>
-<td width="55%"><img src="assets/readme/mac-edit.png" alt="Editing a moment on the Mac: its websites, and when it opens by itself"></td>
-<td width="45%"><img src="assets/readme/windows.png" alt="Minora on Windows, captured on a real Windows machine by the test suite"></td>
+<td width="50%"><img src="assets/readme/mac-edit.png" alt="Editing a moment on the Mac: its websites, and when it opens by itself"></td>
+<td width="50%"><img src="assets/readme/windows.png" alt="Minora on Windows, captured on a real Windows machine by the test suite"></td>
 </tr>
 <tr>
 <td align="center"><sub>Choosing when a moment opens, on a Mac</sub></td>

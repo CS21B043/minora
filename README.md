@@ -1,33 +1,75 @@
-# Minora
+<div align="center">
 
-**Your day, one tap away.**
+<img src="assets/readme/hero.svg" width="100%" alt="Minora: your day, one tap away">
 
-Minora keeps your everyday websites in *moments*: Morning, Work, Evening,
-or whatever you name them. Tap play and every website in that moment opens
-at once. You can also let it open them for you each time you sign in, every
-day at a set time, or every 15, 30 or 60 minutes.
+<br>
 
-- **Open as** tabs, in a new window, or in a private window.
-- **Pick a browser:** your default one, or another one installed on your computer, shown by its own icon.
-- **Typing websites:** type `news.com` and Minora adds the `https://` for you. You can also paste several at once.
-- **The sky changes** with the time of day: morning, afternoon, evening, night.
+[![build](https://github.com/CS21B043/minora/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/CS21B043/minora/actions/workflows/build.yml)
+![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-1E2650?logo=apple&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-x64-1E2650?logo=windows&logoColor=white)
+![size](https://img.shields.io/badge/size-~100%20KB-E8590C)
+![assembly](https://img.shields.io/badge/written%20in-assembly-6D4F9C)
 
-Minora runs on **Windows** and **macOS** (Apple silicon) with the same look on both.
-It's written entirely in assembly (x86-64 on Windows, ARM64 on the Mac) and
-draws its own window. There's no framework, no web view and no C runtime, so
-the whole app is about 100 KB.
+### Every morning you open the same eight tabs.<br>Minora opens them for you.
 
-### Download
+Put your everyday websites into **moments** (Morning, Work, Evening),
+then tap play, or let Minora open them on its own when you sign in or at 8:00 every day.
 
-Get `Minora-windows.zip` or `Minora-mac.zip` from [Releases](../../releases),
-or build it yourself (below). Neither is signed with a paid certificate, so
-the first launch needs one extra click:
+**[Download for Mac](https://github.com/CS21B043/minora/releases/latest)** &nbsp;·&nbsp;
+**[Download for Windows](https://github.com/CS21B043/minora/releases/latest)** &nbsp;·&nbsp;
+[Build it yourself](#build-it-yourself)
 
-- **Windows** SmartScreen: *More info → Run anyway*.
-- **macOS**: right-click the app → *Open* → *Open*. If macOS says the app is damaged,
-  run `xattr -dr com.apple.quarantine Minora.app`.
+<img src="assets/readme/mac.png" width="760" alt="Minora on a Mac: three moment cards, Morning, Work and Evening, under an animated morning sky">
 
-## Build
+</div>
+
+## What it does
+
+<img src="assets/readme/features.svg" width="100%" alt="One tap; on its own, daily or every 30 minutes; when you sign in; tabs or a window; private too; your browser">
+
+## The sky follows your day
+
+Morning, afternoon, evening and night each have their own sky, with fireflies
+(*minmini*) once it gets dark. Small things that make a tool feel like yours.
+
+<img src="assets/readme/skies.png" width="100%" alt="Minora's header at 8 AM, 2 PM, 7 PM and 11 PM">
+
+## Same look on Mac and Windows
+
+<table>
+<tr>
+<td width="50%"><img src="assets/readme/mac-edit.png" alt="Editing a moment on the Mac: its websites, and when it opens by itself"></td>
+<td width="50%"><img src="assets/readme/windows.png" alt="Minora on Windows, captured on a real Windows machine by the test suite"></td>
+</tr>
+<tr>
+<td align="center"><sub>Choosing when a moment opens, on a Mac</sub></td>
+<td align="center"><sub>On Windows, captured by the test suite on GitHub's Windows runner</sub></td>
+</tr>
+</table>
+
+## Tiny, on purpose
+
+<img src="assets/readme/numbers.svg" width="100%" alt="102 KB Windows app, 107 KB Mac program, 0 lines of C, about 19 MB of memory with the window open">
+
+Minora is written **entirely in assembly**: x86-64 on Windows, ARM64 on the Mac.
+It doesn't use Electron, a web view, a cross-platform toolkit or the C runtime.
+It draws every pixel itself and talks to the operating system directly. The
+download is smaller than most of the images on this page.
+
+When a schedule fires, Minora starts **without a window**, opens your
+websites and quits within milliseconds. Nothing waits in the background.
+
+## Download
+
+Get **Minora** from [Releases](https://github.com/CS21B043/minora/releases/latest).
+Minora isn't signed with a paid certificate yet, so the first launch needs one extra click:
+
+| | First launch |
+|---|---|
+| **Mac** (Apple silicon) | Right-click **Minora.app** → **Open** → **Open**. If macOS says it's damaged: `xattr -dr com.apple.quarantine Minora.app` |
+| **Windows** | SmartScreen: **More info** → **Run anyway** |
+
+## Build it yourself
 
 | | Needs | Command |
 |---|---|---|
@@ -35,11 +77,12 @@ the first launch needs one extra click:
 | Windows `.exe` (on Windows) | `nasm` + mingw-w64 on PATH (e.g. MSYS2: `pacman -S nasm mingw-w64-x86_64-gcc`) | `windows\build.bat` |
 | macOS `.app` (Apple silicon) | Xcode command line tools | `macos/build.sh` |
 
-`gcc`/`clang` appear in the build scripts only as linker front ends. There is
-no C source. `tools/make_icon.py` draws the icon (`assets/minora.ico`,
-`assets/Minora.icns`).
+`gcc`/`clang` appear in the build scripts only as linker front ends. There is no C source.
 
-## How it's built
+<details>
+<summary><b>How it works</b></summary>
+
+<br>
 
 | | Windows | macOS |
 |---|---|---|
@@ -51,25 +94,36 @@ no C source. `tools/make_icon.py` draws the icon (`assets/minora.ico`,
 | At sign-in | a `Minora N` value under the `Run` key | one LaunchAgent per moment |
 | Daily / repeating | Task Scheduler task `Minora\Moment N` (runs on battery, catches up after sleep) | the same LaunchAgent, with a calendar or interval |
 
-A schedule runs `Minora --open N`: it opens moment N with no window and
-exits within milliseconds, so nothing stays running in the background.
-`Minora --shot file.png [edit|toast]` draws the window into a PNG, which is
-how the design is checked without a screen (`MINORA_HOUR` picks the sky).
+- `Minora --open N` opens moment N with no window and exits. This is what every schedule runs.
+- `Minora --shot file.png [edit|toast]` draws the window into a PNG (`MINORA_HOUR` picks the sky).
+  The pictures on this page come from it.
+- Memory: about 19 MB with the Mac window open. Most of it is the system's own
+  cost of a window (AppKit, the window's picture, the window server), and the
+  next step is to cut each of those down.
+- [`tests/smoke.ps1`](tests/smoke.ps1) runs on a real Windows machine in CI.
+  It saves a picture of every screen, opens websites in Edge, and clicks
+  through play, edit and every schedule, checking the registry, the `Run` key
+  and Task Scheduler.
+- [`tools/`](tools/) draws the icon and this page's artwork from the app's own design.
 
-Memory: the Mac app uses about 19 MB when open. Most of that is the
-system's own cost for a window (AppKit, the window's picture, the window
-server), and the next work is to cut each of those down.
+</details>
 
-`tests/smoke.ps1` runs the Windows build on a real Windows machine in CI (see
-`.github/workflows/build.yml`). It saves pictures of every screen, opens
-websites in Edge with and without a window, clicks through play, edit and all
-the schedules, and checks the registry, the `Run` key and Task Scheduler.
+## It started as one line
 
-## The original batch files
-
-The first version of this was three batch files, kept in [`batch/`](batch/).
-Each one opens every line of `urls.txt` in one browser:
+Minora began as three batch files, still kept in [`batch/`](batch/):
 
 ```bat
 for /f "tokens=*" %%a in (urls.txt) do start chrome "%%a"
 ```
+
+It still does the same job: your websites, all at once. Now it has a sky.
+
+<div align="center">
+
+<br>
+
+**If Minora saves you a few clicks every morning, a ⭐ helps other people find it.**
+
+<sub>Made with care, one instruction at a time.</sub>
+
+</div>

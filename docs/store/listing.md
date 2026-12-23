@@ -89,7 +89,7 @@ Partner Center asks why the app needs it. Suggested answer:
 
 ## Screenshots
 
-`docs/store/screenshot-*.png` (1920 × 1080).
+`docs/store/screenshot-1.png` … `screenshot-4.png` (2560 × 1440, the real window, no added text), and `docs/store/app-tile-300.png` for the 1:1 app tile icon. `tools/make_store_shots.py` remakes them from the smoke test's 2x pictures.
 
 ## Package
 

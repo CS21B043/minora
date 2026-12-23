@@ -1,5 +1,10 @@
 # Microsoft Store listing for Minora
 
+Product identity (Partner Center): Store ID `9PBKM4WL8JJF`,
+package name `DhananjayanSudhakar.Minora`,
+publisher `CN=500D96CF-A920-4967-86F2-E16220ADF49C`,
+publisher display name `Dhananjayan Sudhakar`.
+
 Copy these into Partner Center (Store listings → English). The limits
 noted are Partner Center's.
 
@@ -93,5 +98,6 @@ Partner Center asks why the app needs it. Suggested answer:
 
 ## Package
 
-`Minora-store.msix` from the build's `windows` artifact (or the release).
+`Minora-store.msix` from the release (or the build's `windows` artifact),
+built with the identity above by `.github/workflows/build.yml`.
 It is unsigned; the Store signs it.

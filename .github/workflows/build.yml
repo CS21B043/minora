@@ -31,7 +31,14 @@ jobs:
 
       - name: Microsoft Store package
         shell: powershell
-        run: ./windows/msix/make.ps1 -Out windows/Minora-test.msix
+        run: |
+          ./windows/msix/make.ps1 -Out windows/Minora-test.msix
+          # the one to upload to Partner Center: its identity must match the
+          # Product identity page exactly (the Store signs it)
+          ./windows/msix/make.ps1 -Out windows/Minora-store.msix `
+            -Name 'DhananjayanSudhakar.Minora' `
+            -Publisher 'CN=500D96CF-A920-4967-86F2-E16220ADF49C' `
+            -PublisherDisplayName 'Dhananjayan Sudhakar'
 
       - name: Store package test (installs it)
         shell: powershell
@@ -103,4 +110,5 @@ jobs:
           zip -j Minora-windows.zip windows/windows/Minora.exe LICENSE NOTICE
           gh release create "${{ github.ref_name }}" \
             windows/windows/Minora.exe Minora-windows.zip macos/Minora-mac.zip \
+            windows/windows/Minora-store.msix \
             --title "Minora ${{ github.ref_name }}" --generate-notes

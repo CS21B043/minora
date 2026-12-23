@@ -11,7 +11,7 @@ gcc -nostdlib -nostartfiles -s -Wl,--entry,start -Wl,--subsystem,windows ^
   -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va ^
   -o Minora.exe build\minora.obj build\resources.o ^
   -lkernel32 -luser32 -lgdi32 -lshell32 -lshlwapi -ladvapi32 -lole32 ^
-  -ldwmapi -lgdiplus || goto :fail
+  -ldwmapi -lgdiplus -lruntimeobject || goto :fail
 echo Built Minora.exe
 exit /b 0
 :fail

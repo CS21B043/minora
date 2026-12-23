@@ -29,12 +29,47 @@ jobs:
         timeout-minutes: 10
         run: ./tests/smoke.ps1
 
+      - name: Microsoft Store package
+        shell: powershell
+        run: |
+          ./windows/msix/make.ps1 -Out windows/Minora-test.msix
+          # the one to upload to Partner Center: its identity must match the
+          # Product identity page exactly (the Store signs it)
+          ./windows/msix/make.ps1 -Out windows/Minora-store.msix `
+            -Name 'DhananjayanSudhakar.Minora' `
+            -Publisher 'CN=500D96CF-A920-4967-86F2-E16220ADF49C' `
+            -PublisherDisplayName 'Dhananjayan Sudhakar'
+
+      - name: Store package test (installs it)
+        shell: powershell
+        timeout-minutes: 10
+        run: ./tests/smoke-msix.ps1
+
+      - name: Windows App Certification Kit (the Store's own checks)
+        shell: powershell
+        timeout-minutes: 20
+        continue-on-error: true
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (-not (Test-Path $kit)) { Write-Host "App Certification Kit not installed on this runner"; exit 0 }
+          & $kit reset
+          & $kit test -appxpackagepath "$PWD\windows\Minora-test.msix" -reportoutputpath "$PWD\wack-report.xml"
+          if (Test-Path wack-report.xml) {
+            [xml]$r = Get-Content wack-report.xml
+            Write-Host "Overall: $($r.REPORT.OVERALL_RESULT)"
+            $r.SelectNodes('//TEST') | ForEach-Object {
+              Write-Host ("{0,-6} {1}" -f $_.RESULT.'#cdata-section', $_.NAME)
+            }
+          }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows
           path: |
             windows/Minora.exe
+            windows/*.msix
+            wack-report.xml
             screenshot*.png
 
   macos:
@@ -75,4 +110,5 @@ jobs:
           zip -j Minora-windows.zip windows/windows/Minora.exe LICENSE NOTICE
           gh release create "${{ github.ref_name }}" \
             windows/windows/Minora.exe Minora-windows.zip macos/Minora-mac.zip \
+            windows/windows/Minora-store.msix \
             --title "Minora ${{ github.ref_name }}" --generate-notes

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws assets/minora.ico (Windows) and, on a Mac, assets/Minora.icns:
+"""Draws assets/minora.ico (Windows) and, on a Mac, assets/Minora.icns
+(with --msix: the Microsoft Store package images in windows/msix/Assets):
 a dusk sky over hills, a rising sun and a firefly sparkle (Minora). Standard library only; run it again after changing the design."""
 import math
 import struct
@@ -128,7 +129,46 @@ def mac_icns(dest):
     print(f"wrote {dest}")
 
 
+def msix_assets(dest):
+    """The Microsoft Store package's images (windows/msix/Assets): taskbar
+    and Start icons at each size Windows asks for, the Start tiles, and the
+    Store logo. Rendered once per margin at 1024 px; sips scales and pads."""
+    import subprocess, tempfile
+    global INSET, SS
+    dest.mkdir(parents=True, exist_ok=True)
+
+    def sips(src, out, w, h=None):
+        h = h or w
+        side = min(w, h)
+        subprocess.run(["sips", "-z", str(side), str(side), str(src), "--out", str(out)],
+                       check=True, capture_output=True)
+        if (w, h) != (side, side):  # a wide tile: the icon in the middle
+            subprocess.run(["sips", "-p", str(h), str(w), str(out)],
+                           check=True, capture_output=True)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        icon, tile = Path(tmp) / "icon.png", Path(tmp) / "tile.png"
+        INSET, SS = 0.04, 2   # icons: almost edge to edge
+        icon.write_bytes(png(1024))
+        INSET = 0.2           # tiles: the icon with room around it
+        tile.write_bytes(png(1024))
+        INSET, SS = 0.0, 4
+        for s in (100, 200, 400):
+            sips(icon, dest / f"Square44x44Logo.scale-{s}.png", 44 * s // 100)
+            sips(tile, dest / f"Square150x150Logo.scale-{s}.png", 150 * s // 100)
+            sips(tile, dest / f"Wide310x150Logo.scale-{s}.png", 310 * s // 100, 150 * s // 100)
+            sips(icon, dest / f"StoreLogo.scale-{s}.png", 50 * s // 100)
+        for n in (16, 24, 32, 48, 256):
+            sips(icon, dest / f"Square44x44Logo.targetsize-{n}.png", n)
+            sips(icon, dest / f"Square44x44Logo.targetsize-{n}_altform-unplated.png", n)
+    print(f"wrote {dest}")
+
+
 def main():
+    import sys
+    if "--msix" in sys.argv:
+        msix_assets(Path(__file__).resolve().parent.parent / "windows" / "msix" / "Assets")
+        return
     images = [png(n) for n in SIZES]
     out = bytearray(struct.pack("<HHH", 0, 1, len(images)))
     offset = 6 + 16 * len(images)

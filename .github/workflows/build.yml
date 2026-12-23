@@ -29,12 +29,22 @@ jobs:
         timeout-minutes: 10
         run: ./tests/smoke.ps1
 
+      - name: Microsoft Store package
+        shell: powershell
+        run: ./windows/msix/make.ps1 -Out windows/Minora-test.msix
+
+      - name: Store package test (installs it)
+        shell: powershell
+        timeout-minutes: 10
+        run: ./tests/smoke-msix.ps1
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows
           path: |
             windows/Minora.exe
+            windows/*.msix
             screenshot*.png
 
   macos:

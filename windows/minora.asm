@@ -49,6 +49,7 @@ IMPORT DeleteFileW, GetTempPathW, CreateProcessW, WaitForSingleObject
 IMPORT GetExitCodeProcess, Sleep, GetLocalTime, GetTimeFormatEx
 IMPORT GetEnvironmentVariableW, lstrcpyW, lstrcpynW, lstrcatW, lstrlenW
 IMPORT lstrcmpiW, SetProcessWorkingSetSize, GetCurrentProcess
+IMPORT ExpandEnvironmentStringsW, GetCurrentPackageFullName
 IMPORT RegisterClassExW, CreateWindowExW, DefWindowProcW, ShowWindow
 IMPORT UpdateWindow, GetMessageW, TranslateMessage, DispatchMessageW
 IMPORT PostQuitMessage, SendMessageW, CallWindowProcW, SetWindowLongPtrW
@@ -63,6 +64,7 @@ IMPORT SetBkColor
 IMPORT ShellExecuteExW, CommandLineToArgvW, AssocQueryStringW
 IMPORT RegGetValueW, RegSetKeyValueW, RegDeleteKeyValueW
 IMPORT CoInitializeEx, DwmSetWindowAttribute
+IMPORT RoGetActivationFactory, WindowsCreateString, WindowsDeleteString
 IMPORT GdiplusStartup, GdiplusShutdown, GdipCreateFromHDC, GdipDeleteGraphics
 IMPORT GdipSetSmoothingMode, GdipSetPixelOffsetMode, GdipSetTextRenderingHint
 IMPORT GdipScaleWorldTransform, GdipTranslateWorldTransform
@@ -357,6 +359,13 @@ WSTR szSchXml,      '" /XML "'
 WSTR szQuote,       '"'
 WSTR fmtOpenArg,    '" --open %d'
 WSTR szTaskFile,    "minora-task.xml"
+WSTR szAliasPath,   "%LOCALAPPDATA%\Microsoft\WindowsApps\minora.exe"
+WSTR szStartExe,    "MinoraStart.exe"
+szStartupClass:     dw __utf16__("Windows.ApplicationModel.StartupTask"), 0
+STARTUP_CLASS_LEN   equ 36
+szTaskId:           dw __utf16__("MinoraSignIn"), 0
+TASK_ID_LEN         equ 12
+WSTR szSignInOff,   "Windows has Minora switched off at sign-in. Turn it on in Settings, Apps, Startup."
 WSTR xmlHead,       '<?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Triggers>'
 WSTR xmlDaily,      '<CalendarTrigger><StartBoundary>2026-01-01T%02d:%02d:00</StartBoundary><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>'
 WSTR xmlEvery,      '<TimeTrigger><StartBoundary>2026-01-01T00:00:00</StartBoundary><Repetition><Interval>PT%dM</Interval></Repetition></TimeTrigger>'
@@ -459,6 +468,13 @@ style_defs:
 gdipInput:     dd 1, 0
                dq 0
                dd 0, 0
+; Windows.ApplicationModel.IStartupTaskStatics, and IAsyncInfo
+iidStartupStatics: dd 0xEE5B60BD
+               dw 0xA148, 0x41A7
+               db 0xB2, 0x6E, 0xE8, 0xB8, 0x8A, 0x1E, 0x62, 0xF8
+iidAsyncInfo:  dd 0x00000036
+               dw 0x0000, 0x0000
+               db 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46
 clsidPng:      dd 0x557CF406
                dw 0x1A04, 0x11D3
                db 0x9A, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0xF3, 0x2E
@@ -761,6 +777,7 @@ g_nhits       resd 1
 g_shot        resd 1
 g_timesMade   resd 1
 g_wantIcons   resd 1
+g_packaged    resd 1                    ; installed from the Microsoft Store
 
 alignb 16
 wc            resb 80                   ; WNDCLASSEXW
@@ -769,6 +786,7 @@ bmi           resb 48                   ; BITMAPINFOHEADER
 lf            resb 96                   ; LOGFONTW
 sei           resb 112                  ; SHELLEXECUTEINFOW
 exePath       resw 1024
+g_runPath     resw 1024                 ; what a schedule runs
 g_defPath     resw 260
 g_paths       resb NBROWSERS * PATH_BYTES
 g_tmp         resw 1024
@@ -814,6 +832,33 @@ main:
     mov  r8d, 1024
     call GetModuleFileNameW
 
+    ; From the Microsoft Store, Minora runs inside a package: schedules then
+    ; start it through its app alias, and the package's startup task starts
+    ; it as MinoraStart.exe to open the "when I sign in" moments.
+    mov  dword [L(8)], 0
+    lea  rcx, [L(8)]
+    xor  edx, edx
+    call GetCurrentPackageFullName
+    cmp  eax, 122                       ; ERROR_INSUFFICIENT_BUFFER: packaged
+    jne  .unpackaged
+    mov  dword [g_packaged], 1
+    lea  rcx, [szAliasPath]
+    lea  rdx, [g_runPath]
+    mov  r8d, 1024
+    call ExpandEnvironmentStringsW
+    lea  rcx, [exePath]
+    call file_name
+    mov  rcx, rax
+    lea  rdx, [szStartExe]
+    call lstrcmpiW
+    test eax, eax
+    jnz  .args
+    call signin                         ; does not return
+.unpackaged:
+    lea  rcx, [g_runPath]
+    lea  rdx, [exePath]
+    call lstrcpyW
+.args:
     call GetCommandLineW
     mov  rcx, rax
     lea  rdx, [L(0)]
@@ -892,6 +937,30 @@ headless:
     mov  ecx, r12d
     call open_moment
 .exit:
+    xor  ecx, ecx
+    call ExitProcess
+
+; signin: started at sign-in (Store version): open every moment set to
+; "when I sign in", one after another, and exit
+signin:
+    FUNC 0
+    mov  dword [g_wantIcons], 0
+    call scan_browsers
+    call load_state
+    xor  ebx, ebx
+.moment:
+    mov  ecx, ebx
+    call moment_ptr
+    cmp  dword [rax + MOM_WHEN], WHEN_LOGIN
+    jne  .next
+    mov  ecx, ebx
+    call open_moment
+    mov  ecx, 1500                      ; let the browser take the first in
+    call Sleep
+.next:
+    inc  ebx
+    cmp  ebx, NMOMENTS
+    jb   .moment
     xor  ecx, ecx
     call ExitProcess
 
@@ -4538,7 +4607,8 @@ open_moment:
 ; ---------------------------------------------------------------------------
 
 ; apply_schedule(ecx = moment) -> eax = 1 if it went wrong; g_msg says what
-;   at sign-in: a value under HKCU\...\Run runs "Minora.exe --open N";
+;   at sign-in: a value under HKCU\...\Run runs "Minora.exe --open N"
+;   (Store version: the package's startup task, see startup_sync);
 ;   every N minutes / every day: a task "Minora\Moment N" in Task Scheduler
 ;   that runs on battery too, and catches up if the PC was asleep.
 apply_schedule:
@@ -4573,6 +4643,12 @@ apply_schedule:
     call lstrcatW
     lea  rcx, [g_cmd]
     call run_hidden
+    xor  esi, esi                       ; Store version: the sign-in task
+    cmp  dword [g_packaged], 0          ; follows every moment's choice
+    je   .synced
+    call startup_sync
+    mov  esi, eax
+.synced:
 
     test r13d, r13d
     jnz  .on
@@ -4586,6 +4662,18 @@ apply_schedule:
 .on:
     cmp  r13d, WHEN_LOGIN
     jne  .task
+    cmp  dword [g_packaged], 0
+    je   .run_key
+    cmp  esi, 1
+    je   .login_ok
+    cmp  esi, -2
+    jne  .fail
+    lea  rcx, [g_msg]                   ; switched off in Settings
+    lea  rdx, [szSignInOff]
+    call lstrcpyW
+    mov  eax, 1
+    jmp  .out
+.run_key:
     lea  rcx, [g_cmd]                   ; "...\Minora.exe" --open N
     lea  rdx, [szQuote]
     call lstrcpyW
@@ -4612,6 +4700,7 @@ apply_schedule:
     call RegSetKeyValueW
     test eax, eax
     jnz  .fail
+.login_ok:
     lea  rcx, [g_msg]
     lea  rdx, [fmtSchedLogin]
     mov  r8, r15
@@ -4650,7 +4739,7 @@ apply_schedule:
     lea  rdx, [xmlMid]
     call lstrcatW
     lea  rcx, [g_xml]
-    lea  rdx, [exePath]
+    lea  rdx, [g_runPath]
     call lstrcatW
     lea  rcx, [g_tmp]
     lea  rdx, [xmlTail]
@@ -4744,6 +4833,187 @@ apply_schedule:
     call lstrcpyW
     mov  eax, 1
 .out:
+    ENDFUNC
+
+; startup_sync (Store version) -> eax: 1 = Minora starts at sign-in,
+; 0 = it doesn't (no moment asks for it), -2 = Windows has it switched off
+; (by the user in Settings, or by policy), -1 = couldn't ask Windows.
+; The package declares one startup task, "MinoraSignIn", which starts
+; MinoraStart.exe; it is on while any moment is set to "when I sign in".
+; Windows.ApplicationModel.StartupTask, through its WinRT interfaces:
+;   IStartupTaskStatics: 6 GetForCurrentPackageAsync, 7 GetAsync(id)
+;   IAsyncOperation<T>:  6 put_Completed, 7 get_Completed, 8 GetResults
+;   IStartupTask:        6 RequestEnableAsync, 7 Disable, 8 get_State
+;   StartupTaskState:    0 Disabled, 1 DisabledByUser, 2 Enabled,
+;                        3 DisabledByPolicy, 4 EnabledByPolicy
+startup_sync:
+    FUNC 64
+    xor  r12d, r12d                     ; does any moment want sign-in?
+    xor  ebx, ebx
+.want:
+    mov  ecx, ebx
+    call moment_ptr
+    cmp  dword [rax + MOM_WHEN], WHEN_LOGIN
+    jne  .want_next
+    mov  r12d, 1
+.want_next:
+    inc  ebx
+    cmp  ebx, NMOMENTS
+    jb   .want
+    mov  r15d, -1
+    xor  eax, eax
+    mov  [L(0)], rax                    ; class name
+    mov  [L(8)], rax                    ; IStartupTaskStatics
+    mov  [L(16)], rax                   ; task id
+    mov  [L(24)], rax                   ; GetAsync's operation
+    mov  [L(32)], rax                   ; IStartupTask
+    mov  [L(48)], rax                   ; RequestEnableAsync's operation
+    lea  rcx, [szStartupClass]
+    mov  edx, STARTUP_CLASS_LEN
+    lea  r8, [L(0)]
+    call WindowsCreateString
+    test eax, eax
+    jnz  .done
+    mov  rcx, [L(0)]
+    lea  rdx, [iidStartupStatics]
+    lea  r8, [L(8)]
+    call RoGetActivationFactory
+    test eax, eax
+    jnz  .done
+    lea  rcx, [szTaskId]
+    mov  edx, TASK_ID_LEN
+    lea  r8, [L(16)]
+    call WindowsCreateString
+    test eax, eax
+    jnz  .done
+    mov  rcx, [L(8)]                    ; GetAsync("MinoraSignIn")
+    mov  rax, [rcx]
+    mov  rdx, [L(16)]
+    lea  r8, [L(24)]
+    call [rax + 7*8]
+    test eax, eax
+    jnz  .done
+    mov  rcx, [L(24)]
+    call wait_async
+    cmp  eax, 1
+    jne  .done
+    mov  rcx, [L(24)]                   ; -> the task
+    mov  rax, [rcx]
+    lea  rdx, [L(32)]
+    call [rax + 8*8]
+    test eax, eax
+    jnz  .done
+    mov  dword [L(40)], 0
+    mov  rcx, [L(32)]                   ; its state
+    mov  rax, [rcx]
+    lea  rdx, [L(40)]
+    call [rax + 8*8]
+    test eax, eax
+    jnz  .done
+    mov  eax, [L(40)]
+    test r12d, r12d
+    jnz  .enable
+    xor  r15d, r15d                     ; no moment wants it: off
+    cmp  eax, 2
+    jne  .done
+    mov  rcx, [L(32)]
+    mov  rax, [rcx]
+    call [rax + 7*8]                    ; Disable()
+    jmp  .done
+.enable:
+    mov  r15d, 1
+    cmp  eax, 2
+    je   .done
+    cmp  eax, 4
+    je   .done
+    mov  r15d, -2
+    test eax, eax                       ; only a plain Disabled can be
+    jnz  .done                          ; switched on by the app
+    mov  r15d, -1
+    mov  rcx, [L(32)]
+    mov  rax, [rcx]
+    lea  rdx, [L(48)]
+    call [rax + 6*8]                    ; RequestEnableAsync()
+    test eax, eax
+    jnz  .done
+    mov  rcx, [L(48)]
+    call wait_async
+    cmp  eax, 1
+    jne  .done
+    mov  dword [L(40)], 0
+    mov  rcx, [L(48)]                   ; -> the new state
+    mov  rax, [rcx]
+    lea  rdx, [L(40)]
+    call [rax + 8*8]
+    test eax, eax
+    jnz  .done
+    mov  eax, [L(40)]
+    mov  r15d, 1
+    cmp  eax, 2
+    je   .done
+    cmp  eax, 4
+    je   .done
+    mov  r15d, -2
+.done:
+    lea  rsi, [rel release_slots]       ; let go of what we got
+.release:
+    movzx eax, byte [rsi]
+    test eax, eax
+    jz   .strings
+    mov  rcx, [rsp + ARGS + rax]
+    test rcx, rcx
+    jz   .release_next
+    mov  rax, [rcx]
+    call [rax + 2*8]                    ; Release()
+.release_next:
+    inc  rsi
+    jmp  .release
+.strings:
+    mov  rcx, [L(0)]
+    call WindowsDeleteString
+    mov  rcx, [L(16)]
+    call WindowsDeleteString
+    mov  eax, r15d
+    ENDFUNC
+
+release_slots: db 8, 24, 32, 48, 0      ; startup_sync's interface locals
+
+; wait_async(rcx = IAsyncOperation) -> eax = its status: 1 completed,
+; 2 cancelled, 3 failed, 0 still running after 5 seconds
+wait_async:
+    FUNC 16
+    mov  rbx, rcx
+    mov  qword [L(0)], 0
+    mov  rcx, rbx                       ; its IAsyncInfo
+    mov  rax, [rcx]
+    lea  rdx, [iidAsyncInfo]
+    lea  r8, [L(0)]
+    call [rax]                          ; QueryInterface
+    xor  esi, esi
+    test eax, eax
+    jnz  .out
+    mov  edi, 500
+.poll:
+    mov  dword [L(8)], 0
+    mov  rcx, [L(0)]
+    mov  rax, [rcx]
+    lea  rdx, [L(8)]
+    call [rax + 7*8]                    ; get_Status
+    test eax, eax
+    jnz  .release
+    mov  esi, [L(8)]
+    test esi, esi
+    jnz  .release
+    mov  ecx, 10
+    call Sleep
+    dec  edi
+    jnz  .poll
+.release:
+    mov  rcx, [L(0)]
+    mov  rax, [rcx]
+    call [rax + 2*8]                    ; Release()
+.out:
+    mov  eax, esi
     ENDFUNC
 
 ; run_hidden(rcx = command line) -> eax = its exit code, or -1

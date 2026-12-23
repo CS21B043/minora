@@ -70,7 +70,7 @@ Minora isn't signed with a paid certificate yet, so the first launch needs one e
 | **Mac** (Apple silicon) | Right-click **Minora.app** → **Open** → **Open**. If macOS says it's damaged: `xattr -dr com.apple.quarantine Minora.app` |
 | **Windows** | SmartScreen: **More info** → **Run anyway** |
 
-The **Microsoft Store** version is in review. [How it differs from the download](docs/store/README.md)
+The **Microsoft Store** version is in review.
 
 ## Build it yourself
 

@@ -101,3 +101,15 @@ Partner Center asks why the app needs it. Suggested answer:
 `Minora-store.msix` from the release (or the build's `windows` artifact),
 built with the identity above by `.github/workflows/build.yml`.
 It is unsigned; the Store signs it.
+
+## Submission options → Notes for certification
+
+> Minora needs no account or sign-in. To test: open a moment's card (the
+> pencil), add a website such as example.com, and tap the orange play
+> button; the websites open in the selected browser. "Open it for me"
+> schedules a moment at sign-in (the package's startup task), daily, or
+> every 15/30/60 minutes (a Task Scheduler task that runs the app's alias
+> minora.exe). The App Certification Kit's optional "Blocked executables"
+> check lists ShellExecuteExW and CreateProcessW: Minora uses them only to
+> open the user's chosen browser and to run schtasks.exe for those
+> schedules.

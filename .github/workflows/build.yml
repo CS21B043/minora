@@ -38,6 +38,23 @@ jobs:
         timeout-minutes: 10
         run: ./tests/smoke-msix.ps1
 
+      - name: Windows App Certification Kit (the Store's own checks)
+        shell: powershell
+        timeout-minutes: 20
+        continue-on-error: true
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (-not (Test-Path $kit)) { Write-Host "App Certification Kit not installed on this runner"; exit 0 }
+          & $kit reset
+          & $kit test -appxpackagepath "$PWD\windows\Minora-test.msix" -reportoutputpath "$PWD\wack-report.xml"
+          if (Test-Path wack-report.xml) {
+            [xml]$r = Get-Content wack-report.xml
+            Write-Host "Overall: $($r.REPORT.OVERALL_RESULT)"
+            $r.SelectNodes('//TEST') | ForEach-Object {
+              Write-Host ("{0,-6} {1}" -f $_.RESULT.'#cdata-section', $_.NAME)
+            }
+          }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -45,6 +62,7 @@ jobs:
           path: |
             windows/Minora.exe
             windows/*.msix
+            wack-report.xml
             screenshot*.png
 
   macos:

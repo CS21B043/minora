@@ -9,6 +9,7 @@
 ![Windows](https://img.shields.io/badge/Windows-x64-1E2650?logo=windows&logoColor=white)
 ![size](https://img.shields.io/badge/size-~100%20KB-E8590C)
 ![assembly](https://img.shields.io/badge/written%20in-assembly-6D4F9C)
+[![license](https://img.shields.io/badge/license-Apache%202.0-2563EB)](LICENSE)
 
 ### Every morning you open the same eight tabs.<br>Minora opens them for you.
 
@@ -117,6 +118,12 @@ for /f "tokens=*" %%a in (urls.txt) do start chrome "%%a"
 ```
 
 It still does the same job: your websites, all at once. Now it has a sky.
+
+## License
+
+Minora is open source under the [Apache License 2.0](LICENSE).
+You may use, change and share it, including in your own products, as long as
+you keep the [notice](NOTICE) and say what you changed.
 
 <div align="center">
 

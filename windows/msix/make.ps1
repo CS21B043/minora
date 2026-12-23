@@ -5,7 +5,7 @@
 # (tests/smoke-msix.ps1 shows how).
 #
 #   windows\msix\make.ps1 [-Name ...] [-Publisher ...] [-PublisherDisplayName ...]
-#                         [-Version 0.1.0.0] [-Out windows\Minora.msix]
+#                         [-Version 1.0.0.0] [-Out windows\Minora.msix]
 #
 # Name, Publisher and PublisherDisplayName must match Partner Center's
 # Product identity page for a Store upload; the defaults are for testing.
@@ -13,7 +13,7 @@ param(
     [string]$Name = 'Minora.Test',
     [string]$Publisher = 'CN=Minora Test',
     [string]$PublisherDisplayName = 'Minora',
-    [string]$Version = '0.1.0.0',
+    [string]$Version = '1.0.0.0',
     [string]$Out = "$PSScriptRoot\..\Minora.msix"
 )
 $ErrorActionPreference = 'Stop'

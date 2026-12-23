@@ -20,7 +20,7 @@ then tap play, or let Minora open them on its own when you sign in or at 8:00 ev
 **[Download for Windows](https://github.com/CS21B043/minora/releases/latest)** &nbsp;·&nbsp;
 [Build it yourself](#build-it-yourself)
 
-<img src="assets/readme/mac.png" width="760" alt="Minora on a Mac: three moment cards, Morning, Work and Evening, under an animated morning sky">
+<img src="assets/readme/demo.gif" width="720" alt="Minora in action: open the Morning moment to see its websites and when it opens, go back, tap play and the websites open in Brave; then the sky changes from afternoon to evening to night">
 
 </div>
 

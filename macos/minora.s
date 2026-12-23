@@ -413,7 +413,16 @@ Lm_gui:
   LDG   x9, g_shot
   cmp   x9, #3
   b.ne  7f
-  ADR   x0, s_demo_toast
+  LDG   x9, g_browser                       // the demo message names the chosen browser
+  cmp   x9, #NBROWSERS
+  csel  x9, x9, xzr, lo
+  ADR   x10, browsers
+  mov   x11, #BROWSER_SIZE
+  madd  x9, x9, x11, x10
+  ldr   x2, [x9, #B_SHORT]
+  ADR   x0, s_fmt_tabsN
+  mov   x1, #3
+  bl    _format2
   mov   w1, #0
   bl    _toast
 7:
@@ -3988,7 +3997,6 @@ NSSTR s_empty_moment, "Add the websites you want for this moment."
 NSSTR s_add,          "Add"
 NSSTR s_add_hint,     "Add a website, like news.com"
 NSSTR s_openit,       "Open it for me"
-NSSTR s_demo_toast,   "Opened 3 websites in Chrome."
 NSSTR s_m_morning,    "Morning"
 NSSTR s_m_work,       "Work"
 NSSTR s_m_evening,    "Evening"

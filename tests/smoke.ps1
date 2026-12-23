@@ -87,6 +87,17 @@ foreach ($h in 8, 14, 19, 23) {
 $env:MINORA_HOUR = '8'
 Minora '--shot', "`"$repo\screenshot-edit.png`"", 'edit'
 Minora '--shot', "`"$repo\screenshot-toast.png`"", 'toast'
+# sharper pictures (twice the size) for the Microsoft Store listing
+$env:MINORA_SCALE = '2'
+foreach ($h in 8, 19) {
+    $env:MINORA_HOUR = "$h"
+    Minora '--shot', "`"$repo\screenshot-store-home-$h.png`""
+}
+$env:MINORA_HOUR = '8'
+Minora '--shot', "`"$repo\screenshot-store-edit.png`"", 'edit'
+$env:MINORA_HOUR = '14'
+Minora '--shot', "`"$repo\screenshot-store-toast.png`"", 'toast'
+Remove-Item Env:\MINORA_SCALE
 Remove-Item Env:\MINORA_HOUR
 foreach ($f in Get-ChildItem "$repo\screenshot-*.png") {
     Write-Host "  $($f.Name): $($f.Length) bytes"

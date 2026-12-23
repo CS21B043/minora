@@ -293,7 +293,6 @@ WSTR szEmptyMoment, "Add the websites you want for this moment."
 WSTR szAdd,         "Add"
 WSTR szAddHint,     "Add a website, like news.com"
 WSTR szOpenIt,      "Open it for me"
-WSTR szDemoToast,   "Opened 3 websites in Chrome."
 WSTR szMMorning,    "Morning"
 WSTR szMWork,       "Work"
 WSTR szMEvening,    "Evening"
@@ -339,6 +338,7 @@ WSTR szOpenVerb,    "open"
 WSTR szOpenFlag,    "--open"
 WSTR szShotFlag,    "--shot"
 WSTR szHourEnv,     "MINORA_HOUR"
+WSTR szScaleEnv,    "MINORA_SCALE"
 WSTR szEditClass,   "EDIT"
 WSTR szSegoe,       "Segoe UI"
 WSTR szSegoeSemi,   "Segoe UI Semibold"
@@ -983,6 +983,22 @@ gui:
     jnz  .dpi
     mov  esi, 96
 .dpi:
+    cmp  dword [g_shot], 0              ; a picture can ask for its own scale
+    je   .scaled                        ; (MINORA_SCALE=2: twice as sharp)
+    lea  rcx, [szScaleEnv]
+    lea  rdx, [L(16)]
+    mov  r8d, 8
+    call GetEnvironmentVariableW
+    test eax, eax
+    jz   .scaled
+    lea  rcx, [L(16)]
+    call wtoi
+    test eax, eax
+    jz   .scaled
+    cmp  eax, 4
+    ja   .scaled
+    imul esi, eax, 96
+.scaled:
     cvtsi2ss xmm0, esi
     FI   xmm1, 96
     divss xmm0, xmm1
@@ -1139,7 +1155,15 @@ gui:
 .shot_toast:
     cmp  dword [g_shot], 3
     jne  .shot_draw
-    lea  rcx, [szDemoToast]
+    mov  eax, [g_browser]               ; "Opened 3 websites in Edge."
+    imul eax, eax, BSIZE
+    lea  rdx, [browsers]
+    mov  r9, [rdx + rax + B_SHORT]
+    lea  rcx, [g_msg]
+    lea  rdx, [fmtTabsN]
+    mov  r8d, 3
+    call wsprintfW
+    lea  rcx, [g_msg]
     xor  edx, edx
     call toast
 .shot_draw:

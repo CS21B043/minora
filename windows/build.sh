@@ -25,4 +25,11 @@ nasm -f win64 -o build/minora.obj minora.asm
   -lkernel32 -luser32 -lgdi32 -lshell32 -lshlwapi -ladvapi32 -lole32 \
   -ldwmapi -lgdiplus -lruntimeobject
 
-ls -l Minora.exe
+# MinoraStart.exe: the Store package's tiny sign-in starter (start.asm)
+nasm -f win64 -o build/start.obj start.asm
+"${P}gcc" -nostdlib -nostartfiles -s \
+  -Wl,--entry,start -Wl,--subsystem,windows \
+  -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va \
+  -o MinoraStart.exe build/start.obj -lkernel32
+
+ls -l Minora.exe MinoraStart.exe

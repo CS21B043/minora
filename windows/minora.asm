@@ -11,7 +11,10 @@
 ;    Minora.exe --open N        no window: open moment N and exit. This is
 ;                               what a schedule runs (Task Scheduler, or the
 ;                               Run key at sign-in), so nothing stays running.
-;    Minora.exe --shot F [edit|toast]
+;    Minora.exe --signin        no window: open every moment set to "when I
+;                               sign in" and exit (the Store version's
+;                               startup task runs it, through MinoraStart.exe)
+;    Minora.exe --shot F [edit|toast|rate]
 ;                               draw the window into the PNG file F and exit
 ;                               (for checking the design without a screen)
 ;
@@ -57,10 +60,11 @@ IMPORT SetWindowTextW, GetWindowTextW, LoadImageW, LoadCursorW, SetCursor
 IMPORT GetCursorPos, ScreenToClient, GetDC, ReleaseDC, BeginPaint, EndPaint
 IMPORT InvalidateRect, SetTimer, KillTimer, SetFocus, wsprintfW
 IMPORT AdjustWindowRectEx, GetSystemMetrics, ReleaseCapture, DrawIconEx
+IMPORT SetWindowPos, DestroyWindow
 IMPORT PrivateExtractIconsW, CharUpperW
 IMPORT CreateCompatibleDC, CreateDIBSection, SelectObject, BitBlt
 IMPORT GetDeviceCaps, CreateFontIndirectW, GetStockObject, SetTextColor
-IMPORT SetBkColor
+IMPORT SetBkColor, DeleteObject
 IMPORT ShellExecuteExW, CommandLineToArgvW, AssocQueryStringW
 IMPORT RegGetValueW, RegSetKeyValueW, RegDeleteKeyValueW
 IMPORT CoInitializeEx, DwmSetWindowAttribute
@@ -188,6 +192,7 @@ WM_TIMER            equ 0x0113
 WM_CTLCOLOREDIT     equ 0x0133
 WM_LBUTTONDOWN      equ 0x0201
 WM_NCLBUTTONDOWN    equ 0x00A1
+WM_DPICHANGED       equ 0x02E0
 EM_SETMARGINS       equ 0x00D3
 EM_SETLIMITTEXT     equ 0x00C5
 EM_SETCUEBANNER     equ 0x1501
@@ -207,8 +212,8 @@ MOM_URLS            equ 136             ; 4096 UTF-16 chars, one site per line
 MOM_SIZE            equ 8336
 URLS_MAX            equ 4095
 MAXSITES            equ 64
-MAXHITS             equ 48
-NSTYLES             equ 15
+MAXHITS             equ 64
+NSTYLES             equ 16
 STYLE_SIZE          equ 24
 
 ; "Open it for me": 0 when I tap, 1 at sign-in, 2/3/4 every 15/30/60 minutes,
@@ -248,6 +253,10 @@ A_TIME              equ 6
 A_EVERY             equ 7
 A_REMOVE            equ 8
 A_ADD               equ 9
+A_RATE              equ 10
+A_LATER             equ 11
+A_FEEDBACK          equ 12
+A_NONE              equ 13
 
 ; colours, 0xAARRGGBB
 C_WHITE             equ 0xFFFFFFFF
@@ -361,6 +370,15 @@ WSTR fmtOpenArg,    '" --open %d'
 WSTR szTaskFile,    "minora-task.xml"
 WSTR szAliasPath,   "%LOCALAPPDATA%\Microsoft\WindowsApps\minora.exe"
 WSTR szStartExe,    "MinoraStart.exe"
+WSTR szSigninFlag,  "--signin"
+WSTR szVOpens,      "Opens"
+WSTR szVRate,       "RateAsked"
+WSTR szRateAsk,     "Enjoying Minora? A rating helps others find it."
+WSTR szRateIt,      "Rate it"
+WSTR szNotNow,      "Not now"
+WSTR szRateUrl,     "ms-windows-store://review/?ProductId=9PBKM4WL8JJF"
+WSTR szFeedback,    "Feedback"
+WSTR szFeedbackUrl, "https://minora.dhananjayan.com/feedback?v=1.1.0&os=windows"
 szStartupClass:     dw __utf16__("Windows.ApplicationModel.StartupTask"), 0
 STARTUP_CLASS_LEN   equ 36
 szTaskId:           dw __utf16__("MinoraSignIn"), 0
@@ -420,6 +438,8 @@ first_moments:                          ; name, websites, daily time
 act_table:
     dq act_play, act_edit, act_back, act_browser, act_mode
     dq act_when, act_time, act_every, act_remove, act_add
+    dq act_rate, act_later, act_feedback, act_none
+rate_at:       dd 3, 10, 30             ; ask for a rating after this many opens
 greetings:     dq szGMorning, szGAfternoon, szGEvening, szGEvening
 mode_labels:   dq szModeTabs, szModeWindow, szModePrivate
 mode_icons:    dq ic_tabs, ic_window, ic_private
@@ -464,6 +484,8 @@ style_defs:
     dd 14.0, 1, C_ACCENT, 0             ; 13 time of day
     dq szSegoe
     dd 14.0, 0, C_GREY2, 0              ; 14 hint in an empty box
+    dq szSegoeSemi
+    dd 13.0, 0, C_LILAC, 0              ; 15 small light text (Feedback, Not now)
 
 gdipInput:     dd 1, 0
                dq 0
@@ -778,6 +800,8 @@ g_shot        resd 1
 g_timesMade   resd 1
 g_wantIcons   resd 1
 g_packaged    resd 1                    ; installed from the Microsoft Store
+g_rateOn      resd 1                    ; showing "Enjoying Minora?"
+g_dib         resq 1                    ; the off-screen picture's bitmap
 
 alignb 16
 wc            resb 80                   ; WNDCLASSEXW
@@ -883,6 +907,13 @@ main:
 .headless:
     call headless                       ; does not return
 .not_open:
+    mov  rcx, [rbx + 8]                 ; --signin (from MinoraStart.exe)
+    lea  rdx, [szSigninFlag]
+    call lstrcmpiW
+    test eax, eax
+    jnz  .not_signin
+    call signin                         ; does not return
+.not_signin:
     cmp  esi, 3
     jb   .gui
     mov  rcx, [rbx + 8]                 ; --shot file [edit|toast]
@@ -902,8 +933,12 @@ main:
     mov  dword [g_shot], 2
 .not_edit:
     cmp  eax, 't'
-    jne  .gui
+    jne  .not_toast
     mov  dword [g_shot], 3
+.not_toast:
+    cmp  eax, 'r'
+    jne  .gui
+    mov  dword [g_shot], 4
 .gui:
     call gui
     ENDFUNC
@@ -936,6 +971,9 @@ headless:
     jae  .exit
     mov  ecx, r12d
     call open_moment
+    test eax, eax
+    jnz  .exit
+    call count_open
 .exit:
     xor  ecx, ecx
     call ExitProcess
@@ -955,6 +993,10 @@ signin:
     jne  .next
     mov  ecx, ebx
     call open_moment
+    test eax, eax
+    jnz  .wait
+    call count_open
+.wait:
     mov  ecx, 1500                      ; let the browser take the first in
     call Sleep
 .next:
@@ -999,22 +1041,8 @@ gui:
     ja   .scaled
     imul esi, eax, 96
 .scaled:
-    cvtsi2ss xmm0, esi
-    FI   xmm1, 96
-    divss xmm0, xmm1
-    movss [g_scale], xmm0
-    FI   xmm1, 640
-    mulss xmm1, [g_scale]
-    cvtss2si eax, xmm1
-    mov  [g_cw], eax
-    FI   xmm1, 520
-    mulss xmm1, [g_scale]
-    cvtss2si eax, xmm1
-    mov  [g_ch], eax
-    FI   xmm1, 32
-    mulss xmm1, [g_scale]
-    cvtss2si eax, xmm1
-    mov  [g_iconPx], eax
+    mov  ecx, esi
+    call set_scale
 
     lea  rcx, [gdipToken]
     lea  rdx, [gdipInput]
@@ -1126,24 +1154,7 @@ gui:
     xor  ecx, ecx
     call CreateCompatibleDC
     mov  [memDC], rax
-    mov  dword [bmi], 40
-    mov  eax, [g_cw]
-    mov  [bmi + 4], eax
-    mov  eax, [g_ch]
-    neg  eax
-    mov  [bmi + 8], eax
-    mov  word [bmi + 12], 1
-    mov  word [bmi + 14], 32
-    mov  rcx, [memDC]
-    lea  rdx, [bmi]
-    xor  r8d, r8d
-    lea  r9, [g_bits]
-    mov  qword [A5], 0
-    mov  dword [A6], 0
-    call CreateDIBSection
-    mov  rcx, [memDC]
-    mov  rdx, rax
-    call SelectObject
+    call make_bits
 
     mov  eax, [g_shot]
     test eax, eax
@@ -1167,12 +1178,17 @@ gui:
     xor  edx, edx
     call toast
 .shot_draw:
+    cmp  dword [g_shot], 4              ; the rating question, for the design
+    jne  .shot_render
+    mov  dword [g_rateOn], 1
+.shot_render:
     call render
     call save_png
     mov  ecx, eax                       ; 0, or what GDI+ said went wrong
     call ExitProcess
 
 .show:
+    call rate_check
     mov  rcx, [hMain]
     mov  edx, 1                         ; SW_SHOWNORMAL
     call ShowWindow
@@ -1284,6 +1300,8 @@ WndProc:
     je   .key
     cmp  esi, WM_CTLCOLOREDIT
     je   .ctlcolor
+    cmp  esi, WM_DPICHANGED
+    je   .dpi
     cmp  esi, WM_DESTROY
     je   .destroy
 .default:
@@ -1403,6 +1421,29 @@ WndProc:
     cmp  dword [g_screen], 0
     je   .zero
     call act_back
+    mov  rcx, rbx
+    xor  edx, edx
+    xor  r8d, r8d
+    call InvalidateRect
+    jmp  .zero
+
+.dpi:                                   ; moved to a screen with another scale:
+    movzx ecx, di                       ; redraw everything at its DPI, at the
+    call set_scale                      ; size and place Windows suggests
+    call make_bits
+    call refit_fields
+    mov  rcx, rbx
+    xor  edx, edx
+    mov  r8d, [r12]
+    mov  r9d, [r12 + 4]
+    mov  eax, [r12 + 8]
+    sub  eax, r8d
+    mov  [A5], eax
+    mov  eax, [r12 + 12]
+    sub  eax, r9d
+    mov  [A6], eax
+    mov  dword [A7], 0x14               ; SWP_NOZORDER | SWP_NOACTIVATE
+    call SetWindowPos
     mov  rcx, rbx
     xor  edx, edx
     xor  r8d, r8d
@@ -2202,8 +2243,13 @@ render:
 .bar:
     call draw_bar
     cmp  dword [g_toastOn], 0
-    je   .done
+    je   .rate
     call draw_toast
+    jmp  .done
+.rate:
+    cmp  dword [g_rateOn], 0
+    je   .done
+    call draw_rate
 .done:
     mov  rcx, [g_gfx]
     call GdipDeleteGraphics
@@ -2401,6 +2447,36 @@ draw_header:
     FI   xmm0, 568
     FI   xmm1, 5
     call text
+    lea  rcx, [szFeedback]              ; Feedback: a small light button
+    mov  r8d, -1
+    mov  edx, 15
+    call textw
+    FI   xmm1, 24
+    addss xmm0, xmm1
+    movss xmm6, xmm0                    ; width
+    FI   xmm7, 534
+    subss xmm7, xmm6                    ; x: ends 12 before the sparkle
+    mov  ecx, 0x2EFFFFFF
+    call set_fill
+    movss xmm0, xmm7
+    FI   xmm1, 5
+    movss xmm2, xmm6
+    FI   xmm3, 22
+    FI   xmm4, 11
+    call rrect_fill
+    lea  rcx, [szFeedback]
+    mov  r8d, -1
+    mov  edx, 15
+    OFF  xmm0, xmm7, 12
+    FI   xmm1, 8
+    call text
+    movss xmm0, xmm7
+    FI   xmm1, 3
+    movss xmm2, xmm6
+    FI   xmm3, 26
+    mov  ecx, A_FEEDBACK
+    xor  edx, edx
+    call hit
     ENDFUNCX 32
 
 ; draw_scene(ecx = moment, xmm0, xmm1 = card top left): its little scene
@@ -3176,6 +3252,92 @@ draw_toast:
     call text
     ENDFUNCX 16
 
+; draw_rate: "Enjoying Minora? A rating helps others find it." [Not now] [Rate it]
+draw_rate:
+    FUNCX 16
+    RECTI 28, 380, 584, 52
+    FI   xmm4, 26
+    mov  ecx, C_INK
+    mov  edx, 0x0A
+    call shadow
+    mov  ecx, C_INK
+    call set_fill
+    RECTI 28, 380, 584, 52
+    FI   xmm4, 26
+    call rrect_fill
+    RECTI 28, 380, 584, 52              ; clicks on the card stay on it
+    mov  ecx, A_NONE
+    xor  edx, edx
+    call hit
+    lea  rcx, [ic_sparkles]
+    mov  edx, C_GOLD
+    RECTI 44, 396, 20, 20
+    FI   xmm4, 14
+    call symbol
+    lea  rcx, [szRateAsk]
+    mov  r8d, -1
+    mov  edx, 7
+    FI   xmm0, 72
+    FI   xmm1, 396
+    call text
+    lea  rcx, [szRateIt]                ; [Rate it]: an orange pill on the right
+    mov  r8d, -1
+    mov  edx, 12
+    call textw
+    FI   xmm1, 32
+    addss xmm0, xmm1
+    movss xmm6, xmm0                    ; its width
+    FI   xmm7, 602
+    subss xmm7, xmm6                    ; its x
+    mov  ecx, C_ACCENT
+    call set_fill
+    movss xmm0, xmm7
+    FI   xmm1, 390
+    movss xmm2, xmm6
+    FI   xmm3, 32
+    FI   xmm4, 16
+    call rrect_fill
+    lea  rcx, [szRateIt]
+    mov  r8d, -1
+    mov  edx, 12
+    OFF  xmm0, xmm7, 16
+    FI   xmm1, 396
+    call text
+    movss xmm0, xmm7
+    FI   xmm1, 386
+    movss xmm2, xmm6
+    FI   xmm3, 40
+    mov  ecx, A_RATE
+    xor  edx, edx
+    call hit
+    lea  rcx, [szNotNow]                ; Not now: light text to its left
+    mov  r8d, -1
+    mov  edx, 15
+    call textw
+    movss xmm8, xmm0
+    movss xmm9, xmm7
+    subss xmm9, xmm8
+    FI   xmm1, 16
+    subss xmm9, xmm1                    ; its x
+    lea  rcx, [szNotNow]
+    mov  r8d, -1
+    mov  edx, 15
+    movss xmm0, xmm9
+    FI   xmm1, 397
+    call text
+    FI   xmm1, 8
+    movss xmm0, xmm9
+    subss xmm0, xmm1
+    FI   xmm1, 386
+    movss xmm2, xmm8
+    FI   xmm3, 16
+    addss xmm2, xmm3
+    FI   xmm3, 40
+    mov  ecx, A_LATER
+    xor  edx, edx
+    call hit
+    ENDFUNCX 16
+
 ; save_png: the off-screen picture to the --shot file -> eax = 0, or
 ; 100 + GDI+ status if the picture couldn't be made, 200 + it if not saved
 save_png:
@@ -3217,10 +3379,48 @@ save_png:
 act_play:
     FUNC 0
     call open_moment
-    mov  edx, eax
+    mov  ebx, eax
+    test eax, eax
+    jnz  .told
+    call count_open                     ; worked: maybe ask for a rating,
+    call rate_check                     ; shown once the message has gone
+.told:
+    mov  edx, ebx
     lea  rcx, [g_msg]
     call toast
     ENDFUNC
+
+; act_rate: open Minora's review page in the Microsoft Store; never ask again
+act_rate:
+    FUNC 16
+    mov  dword [g_rateOn], 0
+    lea  rcx, [g_vname]
+    lea  rdx, [szVRate]
+    call lstrcpyW
+    mov  dword [L(0)], 3
+    lea  rcx, [L(0)]
+    call reg_set_dw
+    lea  rcx, [szRateUrl]
+    xor  edx, edx
+    call launch
+    ENDFUNC
+
+; act_later: "Not now" (it asks again after more opens, at most 3 times)
+act_later:
+    mov  dword [g_rateOn], 0
+    ret
+
+; act_feedback: the feedback page on the website
+act_feedback:
+    FUNC 0
+    lea  rcx, [szFeedbackUrl]
+    xor  edx, edx
+    call launch
+    ENDFUNC
+
+; act_none: a click on the rating card itself, between its buttons
+act_none:
+    ret
 
 act_edit:
     FUNC 0
@@ -3663,6 +3863,144 @@ toast:
     xor  edx, edx
     xor  r8d, r8d
     call InvalidateRect
+    ENDFUNC
+
+; count_open: one more successful open, kept for when to ask for a rating
+count_open:
+    FUNC 16
+    lea  rcx, [g_vname]
+    lea  rdx, [szVOpens]
+    call lstrcpyW
+    mov  dword [L(0)], 0
+    lea  rcx, [L(0)]
+    call reg_get_dw
+    inc  dword [L(0)]
+    lea  rcx, [L(0)]
+    call reg_set_dw
+    ENDFUNC
+
+; rate_check: in the Store version, ask "Enjoying Minora?" after the 3rd,
+; 10th and 30th open (counting each ask as soon as it shows), and never once
+; "Rate it" has been chosen
+rate_check:
+    FUNC 16
+    cmp  dword [g_packaged], 0
+    je   .done
+    cmp  dword [g_rateOn], 0
+    jne  .done
+    lea  rcx, [g_vname]
+    lea  rdx, [szVRate]
+    call lstrcpyW
+    mov  dword [L(0)], 0
+    lea  rcx, [L(0)]
+    call reg_get_dw
+    mov  ebx, [L(0)]                    ; asks so far (3: no more)
+    cmp  ebx, 3
+    jae  .done
+    lea  rcx, [g_vname]
+    lea  rdx, [szVOpens]
+    call lstrcpyW
+    mov  dword [L(4)], 0
+    lea  rcx, [L(4)]
+    call reg_get_dw
+    lea  rax, [rate_at]
+    mov  ecx, [rax + rbx*4]
+    cmp  [L(4)], ecx
+    jb   .done
+    mov  dword [g_rateOn], 1
+    inc  ebx
+    mov  [L(0)], ebx
+    lea  rcx, [g_vname]
+    lea  rdx, [szVRate]
+    call lstrcpyW
+    lea  rcx, [L(0)]
+    call reg_set_dw
+.done:
+    ENDFUNC
+
+; set_scale(ecx = DPI): the view's scale, the window's inside, icon size
+set_scale:
+    FUNC 0
+    cvtsi2ss xmm0, ecx
+    FI   xmm1, 96
+    divss xmm0, xmm1
+    movss [g_scale], xmm0
+    FI   xmm1, 640
+    mulss xmm1, [g_scale]
+    cvtss2si eax, xmm1
+    mov  [g_cw], eax
+    FI   xmm1, 520
+    mulss xmm1, [g_scale]
+    cvtss2si eax, xmm1
+    mov  [g_ch], eax
+    FI   xmm1, 32
+    mulss xmm1, [g_scale]
+    cvtss2si eax, xmm1
+    mov  [g_iconPx], eax
+    ENDFUNC
+
+; make_bits: the off-screen picture we draw into (32-bit, top-down), at the
+; current size; replaces the one before
+make_bits:
+    FUNC 0
+    cmp  qword [memDC], 0
+    jne  .dc
+    xor  ecx, ecx
+    call CreateCompatibleDC
+    mov  [memDC], rax
+.dc:
+    mov  dword [bmi], 40
+    mov  eax, [g_cw]
+    mov  [bmi + 4], eax
+    mov  eax, [g_ch]
+    neg  eax
+    mov  [bmi + 8], eax
+    mov  word [bmi + 12], 1
+    mov  word [bmi + 14], 32
+    mov  rcx, [memDC]
+    lea  rdx, [bmi]
+    xor  r8d, r8d
+    lea  r9, [g_bits]
+    mov  qword [A5], 0
+    mov  dword [A6], 0
+    call CreateDIBSection
+    mov  rbx, rax
+    mov  rcx, [memDC]
+    mov  rdx, rbx
+    call SelectObject
+    mov  rcx, [g_dib]
+    test rcx, rcx
+    jz   .keep
+    call DeleteObject
+.keep:
+    mov  [g_dib], rbx
+    ENDFUNC
+
+; refit_fields: after a scale change, make the text boxes again at the new
+; size (what was typed in the name is kept; it is saved first)
+refit_fields:
+    FUNC 0
+    cmp  qword [g_fname], 0
+    je   .done
+    cmp  dword [g_screen], 0
+    je   .drop
+    call commit_name
+.drop:
+    mov  rcx, [g_fname]
+    call DestroyWindow
+    mov  rcx, [g_fadd]
+    call DestroyWindow
+    mov  rcx, [g_hfName]
+    call DeleteObject
+    mov  rcx, [g_hfAdd]
+    call DeleteObject
+    mov  qword [g_fname], 0
+    mov  qword [g_fadd], 0
+    cmp  dword [g_screen], 0
+    je   .done
+    mov  ecx, [g_edit]
+    call act_edit
+.done:
     ENDFUNC
 
 ; sched_later: save, and apply the schedule after 0.6 s without clicks

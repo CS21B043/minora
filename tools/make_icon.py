@@ -132,7 +132,10 @@ def mac_icns(dest):
 def msix_assets(dest):
     """The Microsoft Store package's images (windows/msix/Assets): taskbar
     and Start icons at each size Windows asks for, the Start tiles, and the
-    Store logo. Rendered once per margin at 1024 px; sips scales and pads."""
+    Store logo. Rendered once per margin at 1024 px; sips scales and pads.
+    No 400% versions: Windows scales the 200% ones up on those rare screens,
+    and they would double the package. With Pillow installed, every image is
+    then recompressed (losslessly)."""
     import subprocess, tempfile
     global INSET, SS
     dest.mkdir(parents=True, exist_ok=True)
@@ -153,7 +156,7 @@ def msix_assets(dest):
         INSET = 0.2           # tiles: the icon with room around it
         tile.write_bytes(png(1024))
         INSET, SS = 0.0, 4
-        for s in (100, 200, 400):
+        for s in (100, 200):
             sips(icon, dest / f"Square44x44Logo.scale-{s}.png", 44 * s // 100)
             sips(tile, dest / f"Square150x150Logo.scale-{s}.png", 150 * s // 100)
             sips(tile, dest / f"Wide310x150Logo.scale-{s}.png", 310 * s // 100, 150 * s // 100)
@@ -161,6 +164,12 @@ def msix_assets(dest):
         for n in (16, 24, 32, 48, 256):
             sips(icon, dest / f"Square44x44Logo.targetsize-{n}.png", n)
             sips(icon, dest / f"Square44x44Logo.targetsize-{n}_altform-unplated.png", n)
+    try:
+        from PIL import Image
+        for f in sorted(dest.glob("*.png")):
+            Image.open(f).save(f, optimize=True)
+    except ImportError:
+        print("(Pillow not installed: images left as sips wrote them)")
     print(f"wrote {dest}")
 
 

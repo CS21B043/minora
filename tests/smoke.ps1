@@ -97,6 +97,7 @@ $env:MINORA_HOUR = '8'
 Minora '--shot', "`"$repo\screenshot-store-edit.png`"", 'edit'
 $env:MINORA_HOUR = '14'
 Minora '--shot', "`"$repo\screenshot-store-toast.png`"", 'toast'
+Minora '--shot', "`"$repo\screenshot-store-rate.png`"", 'rate'
 Remove-Item Env:\MINORA_SCALE
 Remove-Item Env:\MINORA_HOUR
 foreach ($f in Get-ChildItem "$repo\screenshot-*.png") {

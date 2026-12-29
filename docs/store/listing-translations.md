@@ -323,3 +323,20 @@ Minora சிறியது, வேகமானது: சுமார் 100 K
 10. கணக்கு இல்லை, விளம்பரம் இல்லை, கண்காணிப்பு இல்லை
 
 **Search terms:** டேப்களைத் திற, தொடக்க இணையதளங்கள், காலை வழக்கம், பல இணையதளங்களைத் திற, பிரௌசர் லாஞ்சர், தினசரி இணையதளங்கள், உற்பத்தித்திறன்
+
+---
+
+## What's new in 1.1 (every language)
+
+Partner Center → each language's listing → **What's new in this version**.
+The button is called "Feedback" in the app, which is in English.
+
+- **en-us:** A Feedback button, to tell the developer what you think. Sharper on screens with different scaling, even when you move the window between them. A smaller download. After you've used Minora a few times, it asks whether you'd like to rate it (at most three times, and never again once you do).
+- **es:** Nuevo botón "Feedback" para contarle al desarrollador qué te parece. Más nítida en pantallas con distinta escala, incluso al mover la ventana entre ellas. Descarga más pequeña. Después de usar Minora unas cuantas veces, te pregunta si quieres valorarla (como mucho tres veces, y nunca más si lo haces).
+- **pt-br:** Novo botão "Feedback" para dizer ao desenvolvedor o que você acha. Mais nítido em telas com escalas diferentes, mesmo ao mover a janela entre elas. Download menor. Depois de usar o Minora algumas vezes, ele pergunta se você gostaria de avaliá-lo (no máximo três vezes, e nunca mais depois que você avaliar).
+- **fr:** Nouveau bouton « Feedback » pour dire au développeur ce que vous en pensez. Plus net sur les écrans avec des mises à l'échelle différentes, même en déplaçant la fenêtre de l'un à l'autre. Téléchargement plus léger. Après quelques utilisations, Minora vous demande si vous souhaitez lui donner une note (trois fois au plus, et plus jamais une fois que c'est fait).
+- **de:** Neue Schaltfläche „Feedback“, um dem Entwickler deine Meinung zu sagen. Schärfer auf Bildschirmen mit unterschiedlicher Skalierung, auch wenn du das Fenster zwischen ihnen verschiebst. Kleinerer Download. Nachdem du Minora ein paar Mal benutzt hast, fragt es, ob du es bewerten möchtest (höchstens dreimal, und nie wieder, sobald du es getan hast).
+- **ja:** 開発者に感想を伝えられる「Feedback」ボタンを追加しました。拡大率の異なる画面でも、ウィンドウを画面間で移動しても、くっきり表示されます。ダウンロードサイズが小さくなりました。Minora を何度か使うと、評価してもらえるか尋ねます（最大 3 回まで。評価すると二度と表示されません）。
+- **zh-cn:** 新增“Feedback”按钮，可以直接告诉开发者你的想法。在缩放比例不同的屏幕上显示更清晰，在屏幕之间移动窗口时也是如此。下载体积更小。使用 Minora 几次后，它会询问你是否愿意为它评分（最多三次；评分后不再询问）。
+- **hi:** नया "Feedback" बटन, जिससे आप डेवलपर को अपनी राय बता सकते हैं। अलग-अलग स्केलिंग वाली स्क्रीन पर ज़्यादा साफ़ दिखता है, विंडो को एक स्क्रीन से दूसरी पर ले जाने पर भी। डाउनलोड और छोटा। Minora को कुछ बार इस्तेमाल करने के बाद यह पूछता है कि क्या आप इसे रेटिंग देना चाहेंगे (ज़्यादा से ज़्यादा तीन बार, और रेटिंग देने के बाद फिर कभी नहीं)।
+- **ta:** புதிய "Feedback" பொத்தான்: உங்கள் கருத்தை டெவலப்பரிடம் நேரடியாகச் சொல்லலாம். வெவ்வேறு ஸ்கேலிங் உள்ள திரைகளில், சாளரத்தை ஒரு திரையிலிருந்து இன்னொன்றுக்கு நகர்த்தினாலும், தெளிவாகத் தெரியும். பதிவிறக்க அளவு இன்னும் சிறியது. Minora-வைச் சில முறை பயன்படுத்திய பிறகு, மதிப்பீடு தர விரும்புகிறீர்களா என்று கேட்கும் (அதிகபட்சம் மூன்று முறை; மதிப்பிட்ட பிறகு மீண்டும் கேட்காது).

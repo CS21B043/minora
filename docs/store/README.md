@@ -7,7 +7,7 @@ GitHub download, but the Store copy works a little differently.
 
 | | GitHub download | Microsoft Store |
 |---|---|---|
-| **What you get** | `Minora.exe`, 106 KB | A package, about 240 KB |
+| **What you get** | `Minora.exe`, 107 KB | A package, about 240 KB |
 | **First launch** | SmartScreen asks once | No warning: Microsoft signs it |
 | **Updates** | Download the new version yourself | Automatic |
 | **"When I sign in"** | A sign-in entry in Windows' Run list | The package's startup task (shown in Settings → Apps → Startup) |
@@ -15,7 +15,7 @@ GitHub download, but the Store copy works a little differently.
 
 ## Why the Store package is bigger
 
-The app inside is the same 106 KB (78 KB compressed). The rest is:
+The app inside is the same 107 KB (78 KB compressed). The rest is:
 
 | Part | Size (compressed) | Why |
 |---|---|---|

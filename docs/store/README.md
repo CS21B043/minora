@@ -7,7 +7,7 @@ GitHub download, but the Store copy works a little differently.
 
 | | GitHub download | Microsoft Store |
 |---|---|---|
-| **What you get** | `Minora.exe`, 103 KB | A package, about 590 KB |
+| **What you get** | `Minora.exe`, 106 KB | A package, about 240 KB |
 | **First launch** | SmartScreen asks once | No warning: Microsoft signs it |
 | **Updates** | Download the new version yourself | Automatic |
 | **"When I sign in"** | A sign-in entry in Windows' Run list | The package's startup task (shown in Settings → Apps → Startup) |
@@ -15,18 +15,16 @@ GitHub download, but the Store copy works a little differently.
 
 ## Why the Store package is bigger
 
-The app inside is still 103 KB. The rest is:
+The app inside is the same 106 KB (78 KB compressed). The rest is:
 
 | Part | Size (compressed) | Why |
 |---|---|---|
-| Tile, Start menu and taskbar icons (22 pictures) | ~420 KB | Windows wants each icon at many sizes. The four largest (for 400% screens) are 196 KB of that. |
-| `Minora.exe` | 78 KB | The app |
-| `MinoraStart.exe` | 78 KB | A second copy of the app that the startup task runs to open your sign-in moments |
-| Licence, manifest, resource index | ~8 KB | Required by the Store |
+| Tile, Start menu and taskbar icons (18 pictures) | ~145 KB | Windows wants each icon at several sizes. Since 1.1 there are no 400% versions (Windows scales the 200% ones up) and the rest are recompressed. |
+| `Minora.exe` | 79 KB | The app |
+| `MinoraStart.exe` | under 1 KB | A 3 KB starter (`windows/start.asm`) that the startup task runs; it starts `Minora.exe --signin`. Until 1.0 this was a second copy of the app. |
+| Licence, manifest, resource index | ~9 KB | Required by the Store |
 
-It could come down to about 200–250 KB: a tiny starter instead of the second
-copy, no 400% icons (Windows scales the 200% ones up), and tighter PNG
-compression. That's for a later update.
+1.0's package was about 590 KB; 1.1's is about 240 KB.
 
 ## Known limits
 

@@ -1,0 +1,19 @@
+// minora.dhananjayan.com. Deploy from this folder: npx wrangler deploy
+// Secret (once): npx wrangler secret put GITHUB_TOKEN
+{
+  "name": "minora",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-05-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page"
+  },
+  "vars": { "FEEDBACK_REPO": "CS21B043/minora-feedback" },
+  "ratelimits": [
+    { "name": "PER_IP", "namespace_id": "1101", "simple": { "limit": 3, "period": 60 } },
+    { "name": "ALL", "namespace_id": "1102", "simple": { "limit": 30, "period": 60 } }
+  ],
+  "routes": [{ "pattern": "minora.dhananjayan.com", "custom_domain": true }],
+  "workers_dev": false
+}

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="CS21B043.Minora" version="1.0.0.0" processorArchitecture="amd64"/>
+  <assemblyIdentity type="win32" name="CS21B043.Minora" version="1.1.0.0" processorArchitecture="amd64"/>
   <description>Minora</description>
   <!-- modern (themed) text boxes, with hint text -->
   <dependency>
@@ -21,6 +21,9 @@
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
+      <!-- Windows 10 and later: sharp on every screen, even when the window
+           moves between screens with different scaling (WM_DPICHANGED) -->
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
     </windowsSettings>
   </application>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">

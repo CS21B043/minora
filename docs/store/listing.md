@@ -37,7 +37,9 @@ Free and open source: github.com/CS21B043/minora
 
 ## What's new in this version
 
-The first release of Minora.
+1.1: A Feedback button, to tell the developer what you think. Sharper on screens with different scaling, even when you move the window between them. A smaller download. After you've used Minora a few times, it asks whether you'd like to rate it (at most three times, and never again once you do).
+
+(1.0: The first release of Minora.)
 
 ## Product features (up to 20, 200 characters each)
 

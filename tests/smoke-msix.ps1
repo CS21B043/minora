@@ -182,6 +182,15 @@ if (TaskExists 'Minora\Moment 1') { Fail 'the daily task was not removed' }
 Shot 'screenshot-msix-3-done'
 Close-Window $p
 
+# ---------------------------------------------------------------------------
+Write-Host '6. after the 3rd open, it asks for a rating (Store version only)'
+# opens so far: --open 0 (step 2), the sign-in starter (4), the daily task (5)
+$p = Open-Window
+Shot 'screenshot-msix-4-rate'
+Click $p 470 406                                   # Not now
+Shot 'screenshot-msix-5-rate-gone'
+Close-Window $p
+
 Remove-AppxPackage -Package $pkg.PackageFullName
 if ($FromStore) { Write-Host 'All tests passed on the published Store version.' }
 else { Write-Host 'All Store package tests passed.' }

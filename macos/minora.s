@@ -181,8 +181,8 @@ LCE_\name: .byte 0
 .set WHEN_DAILY, 5
 
 .set NMOMENTS, 3
-.set NSTYLES, 14
-.set MAXHITS, 48
+.set NSTYLES, 15
+.set MAXHITS, 64
 .set HIT_SIZE, 48
 
 // header palette layout (see palettes)
@@ -204,6 +204,7 @@ LCE_\name: .byte 0
 .set A_EVERY, 7
 .set A_REMOVE, 8
 .set A_ADD, 9
+.set A_FEEDBACK, 10
 
 // ---------------------------------------------------------------------------
 .text
@@ -2203,6 +2204,34 @@ _draw_header:
   FI    d0, 568
   FI    d1, 5
   bl    _text
+  ADR   x0, s_feedback                      // Feedback: a small light button
+  mov   x1, #14
+  bl    _textw
+  FI    d1, 24
+  fadd  d8, d0, d1                          // its width
+  FI    d9, 534
+  fsub  d9, d9, d8                          // x: ends 12 before the sparkle
+  ADR   x0, C_pill
+  bl    _setfill
+  fmov  d0, d9
+  FI    d1, 5
+  fmov  d2, d8
+  FI    d3, 22
+  FI    d4, 11
+  bl    _rrect
+  ADR   x0, s_feedback
+  mov   x1, #14
+  FI    d0, 12
+  fadd  d0, d9, d0
+  FI    d1, 8
+  bl    _text
+  fmov  d0, d9
+  FI    d1, 3
+  fmov  d2, d8
+  FI    d3, 26
+  mov   x0, #A_FEEDBACK
+  mov   x1, #0
+  bl    _hit
   LEAVE
 
 // a card's little scene: sky, sun or moon, two hills
@@ -3280,6 +3309,20 @@ _act_remove:
 _act_add:
   b     _add_from_field
 
+// _act_feedback: the feedback page on the website, in the default browser
+.p2align 2
+_act_feedback:
+  PROLOGUE
+  LDCLS x0, NSURL
+  ADR   x2, s_feedback_url
+  SEND  URLWithString
+  mov   x19, x0
+  LDCLS x0, NSWorkspace
+  SEND  sharedWorkspace
+  mov   x2, x19
+  SEND  openURL
+  EPILOGUE
+
 // _add_from_field: what's in the website box becomes websites (spaces,
 // commas and new lines separate several pasted at once)
 .p2align 2
@@ -3522,6 +3565,7 @@ method_table:                               // selector, implementation, types
 act_table:
   .quad _act_play, _act_edit, _act_back, _act_browser, _act_mode
   .quad _act_when, _act_time, _act_every, _act_remove, _act_add
+  .quad _act_feedback
 
 edit_items:                                 // title, action, key
   .quad s_undo,   Lsel_undo,      s_key_z
@@ -3606,6 +3650,8 @@ style_defs:
   .quad C_white                             // 12 button
   .double 14, 0.40
   .quad C_accent                            // 13 time of day
+  .double 13, 0.30
+  .quad C_lilac                             // 14 small light text (Feedback)
 
 .section __TEXT,__const
 .p2align 3
@@ -3646,6 +3692,7 @@ C_gold:        .double 1, 0.824, 0.478, 1
 C_fly:         .double 1, 0.906, 0.627, 1
 C_flyglow:     .double 1, 0.906, 0.627, 0.25
 C_star:        .double 1, 1, 1, 0.75
+C_pill:        .double 1, 1, 1, 0.18
 C_err:         .double 0.608, 0.173, 0.173, 1
 C_errfg:       .double 1, 0.706, 0.706, 1
 C_green:       .double 0.490, 0.890, 0.627, 1
@@ -3962,8 +4009,8 @@ s_sym_err:
 .zerofill __DATA,__bss,g_nhits,8,3
 .zerofill __DATA,__bss,g_pending,8,3
 .zerofill __DATA,__bss,g_done,8,3
-.zerofill __DATA,__bss,g_hits,2304,3
-.zerofill __DATA,__bss,g_styles,112,3
+.zerofill __DATA,__bss,g_hits,3072,3
+.zerofill __DATA,__bss,g_styles,120,3
 .zerofill __DATA,__bss,g_icons,64,3
 .zerofill __DATA,__bss,g_time_titles,384,3
 
@@ -3984,6 +4031,8 @@ cs_bootout:        .asciz "bootout"
 cs_bootstrap:      .asciz "bootstrap"
 
 NSSTR s_brand,        "Minora"
+NSSTR s_feedback,     "Feedback"
+NSSTR s_feedback_url, "https://minora.dhananjayan.com/feedback?v=1.1.0&os=mac"
 NSSTR s_caption,      "Your day, one tap away."
 NSSTR s_g_morning,    "Good morning"
 NSSTR s_g_afternoon,  "Good afternoon"
@@ -4254,6 +4303,7 @@ SEL stringByDeletingLastPathComponent, "stringByDeletingLastPathComponent"
 SEL UTF8String,            "UTF8String"
 SEL URLWithString,         "URLWithString:"
 SEL sharedWorkspace,       "sharedWorkspace"
+SEL openURL,               "openURL:"
 SEL URLForApplicationToOpenURL, "URLForApplicationToOpenURL:"
 SEL URLForApplicationWithBundleIdentifier, "URLForApplicationWithBundleIdentifier:"
 SEL bundleWithURL,         "bundleWithURL:"

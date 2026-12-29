@@ -1,0 +1,23 @@
+# Installs the published Minora from the Microsoft Store on a Windows runner
+# and runs the Store package tests on it. Run it by hand after each Store
+# release (Actions → Store check → Run workflow).
+name: Store check
+on:
+  workflow_dispatch:
+  push:
+    branches: [store-check]
+
+jobs:
+  store:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from the Microsoft Store and test it
+        shell: powershell
+        run: ./tests/smoke-msix.ps1 -FromStore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-check
+          path: screenshot*.png

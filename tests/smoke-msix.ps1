@@ -5,6 +5,9 @@
 #   - "when I sign in" switches the package's startup task on and off
 #   - the sign-in copy (MinoraStart.exe) opens those moments
 #   - daily schedules go through the alias, and the task really runs
+# With -FromStore it installs the published app from the Microsoft Store
+# (through winget) instead, and checks the Store-signed package the same way.
+param([switch]$FromStore)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
@@ -91,6 +94,15 @@ function SignInState {
 }
 
 # ---------------------------------------------------------------------------
+if ($FromStore) {
+    Write-Host '1. install Minora from the Microsoft Store'
+    winget install --id 9PBKM4WL8JJF --source msstore --silent `
+        --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Host
+    $pkg = Get-AppxPackage -Name 'DhananjayanSudhakar.Minora'
+    if (-not $pkg) { Fail "the Store package did not install (winget exit $LASTEXITCODE)" }
+    Write-Host "  signature: $($pkg.SignatureKind), version $($pkg.Version)"
+    if ($pkg.SignatureKind -ne 'Store') { Fail "expected a Store signature, got $($pkg.SignatureKind)" }
+} else {
 Write-Host '1. sign the test package and install it'
 $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" |
     Sort-Object FullName | Select-Object -Last 1
@@ -106,6 +118,7 @@ if ($LASTEXITCODE) { Fail "signtool failed ($LASTEXITCODE)" }
 Add-AppxPackage -Path $msix
 $pkg = Get-AppxPackage -Name 'Minora.Test'
 if (-not $pkg) { Fail 'the package did not install' }
+}
 $pfn = $pkg.PackageFamilyName
 Write-Host "  installed $($pkg.PackageFullName)"
 for ($i = 0; $i -lt 20 -and -not (Test-Path $alias); $i++) { Start-Sleep -Milliseconds 500 }
@@ -170,5 +183,6 @@ Shot 'screenshot-msix-3-done'
 Close-Window $p
 
 Remove-AppxPackage -Package $pkg.PackageFullName
-Write-Host 'All Store package tests passed.'
+if ($FromStore) { Write-Host 'All tests passed on the published Store version.' }
+else { Write-Host 'All Store package tests passed.' }
 exit 0

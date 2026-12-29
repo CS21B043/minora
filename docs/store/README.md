@@ -1,6 +1,6 @@
 # Minora in the Microsoft Store
 
-Minora 1.0 is in review for the Microsoft Store. It's the same app as the
+Minora is in the [Microsoft Store](https://apps.microsoft.com/detail/9PBKM4WL8JJF). It's the same app as the
 GitHub download, but the Store copy works a little differently.
 
 ## Store version vs. GitHub download

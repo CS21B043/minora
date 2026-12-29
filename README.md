@@ -17,7 +17,7 @@ Put your everyday websites into **moments** (Morning, Work, Evening),
 then tap play, or let Minora open them on its own when you sign in or at 8:00 every day.
 
 **[Download for Mac](https://github.com/CS21B043/minora/releases/latest)** &nbsp;·&nbsp;
-**[Download for Windows](https://github.com/CS21B043/minora/releases/latest)** &nbsp;·&nbsp;
+**[Get it for Windows](https://apps.microsoft.com/detail/9PBKM4WL8JJF?cid=github-readme)** &nbsp;·&nbsp;
 [Build it yourself](#build-it-yourself)
 
 <img src="assets/readme/demo.gif" width="720" alt="Minora in action: open the Morning moment to see its websites and when it opens, go back, tap play and the websites open in Brave; then the sky changes from afternoon to evening to night">
@@ -70,7 +70,7 @@ Minora isn't signed with a paid certificate yet, so the first launch needs one e
 | **Mac** (Apple silicon) | Right-click **Minora.app** → **Open** → **Open**. If macOS says it's damaged: `xattr -dr com.apple.quarantine Minora.app` |
 | **Windows** | SmartScreen: **More info** → **Run anyway** |
 
-The **Microsoft Store** version is in review.
+On Windows, the easiest way is the **[Microsoft Store](https://apps.microsoft.com/detail/9PBKM4WL8JJF?cid=github-readme)**: no SmartScreen warning, and it updates itself.
 
 ## Build it yourself
 
